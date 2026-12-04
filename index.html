@@ -3,13 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark" />
+    <script>
+      try {
+        var savedTheme = localStorage.getItem('netcheck-color-scheme');
+        if (savedTheme === 'light' || savedTheme === 'dark') {
+          document.querySelector('meta[name="color-scheme"]').content = savedTheme;
+        }
+      } catch {}
+    </script>
     <meta
       name="description"
       content="NetCheck — Network Information and Diagnostic Dashboard"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>NetCheck — Network Information &amp; Diagnostic Dashboard</title>
+    <title>NetCheck — Network Information &amp; Diagnostics</title>
   </head>
   <body>
     <div id="root"></div>

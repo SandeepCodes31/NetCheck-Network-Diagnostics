@@ -1,70 +1,120 @@
 @layer reset, base, components, utilities;
 
 :root {
-  /* Palette literals */
-  --palette-bg-light: #f4f6f9;
-  --palette-bg-dark: #0b1120;
+  /* Dark navy default palette & light override palette */
+  --palette-bg-light: #f1f5f9;
+  --palette-bg-dark: #070d1a;
+
   --palette-surface-light: #ffffff;
-  --palette-surface-dark: #111827;
-  --palette-surface-subtle-light: #eef2f6;
-  --palette-surface-subtle-dark: #1e293b;
-  --palette-border-light: #d7dee8;
-  --palette-border-dark: #283548;
+  --palette-surface-dark: #0c1629;
+
+  --palette-surface-elevated-light: #f8fafc;
+  --palette-surface-elevated-dark: #111f38;
+
+  --palette-surface-subtle-light: #e2e8f0;
+  --palette-surface-subtle-dark: #162642;
+
+  --palette-border-light: #cbd5e1;
+  --palette-border-dark: #1e3252;
+
+  --palette-border-hover-light: #94a3b8;
+  --palette-border-hover-dark: #2d4b78;
 
   --palette-text-light: #0f172a;
   --palette-text-dark: #f1f5f9;
+
   --palette-muted-light: #475569;
   --palette-muted-dark: #94a3b8;
 
-  --palette-accent-light: #0284c7;
-  --palette-accent-dark: #38bdf8;
+  --palette-blue-light: #2563eb;
+  --palette-blue-dark: #3b82f6;
+
+  --palette-cyan-light: #0891b2;
+  --palette-cyan-dark: #22d3ee;
+
   --palette-accent-contrast-light: #ffffff;
-  --palette-accent-contrast-dark: #082f49;
+  --palette-accent-contrast-dark: #041322;
 
-  --palette-status-ok-light: #15803d;
-  --palette-status-ok-dark: #4ade80;
+  --palette-ok-light: #15803d;
+  --palette-ok-dark: #34d399;
 
-  /* Semantic tokens with prefers-color-scheme fallback */
+  --palette-warn-light: #b45309;
+  --palette-warn-dark: #fbbf24;
+
+  --palette-err-light: #dc2626;
+  --palette-err-dark: #f87171;
+
+  --palette-shadow-light: rgb(15 23 42 / 0.08);
+  --palette-shadow-dark: rgb(2 6 23 / 0.55);
+
+  /* Semantic tokens */
   --color-bg: var(--palette-bg-light);
   --color-surface: var(--palette-surface-light);
+  --color-surface-elevated: var(--palette-surface-elevated-light);
   --color-surface-subtle: var(--palette-surface-subtle-light);
   --color-border: var(--palette-border-light);
+  --color-border-hover: var(--palette-border-hover-light);
   --color-text: var(--palette-text-light);
   --color-text-muted: var(--palette-muted-light);
-  --color-accent: var(--palette-accent-light);
+  --color-blue: var(--palette-blue-light);
+  --color-cyan: var(--palette-cyan-light);
+  --color-accent: var(--palette-cyan-light);
   --color-accent-contrast: var(--palette-accent-contrast-light);
-  --color-status-ok: var(--palette-status-ok-light);
+  --color-status-ok: var(--palette-ok-light);
+  --color-status-warn: var(--palette-warn-light);
+  --color-status-err: var(--palette-err-light);
+  --shadow-card: 0 1px 2px var(--palette-shadow-light), 0 8px 24px -12px var(--palette-shadow-light);
 
   @media (prefers-color-scheme: dark) {
     --color-bg: var(--palette-bg-dark);
     --color-surface: var(--palette-surface-dark);
+    --color-surface-elevated: var(--palette-surface-elevated-dark);
     --color-surface-subtle: var(--palette-surface-subtle-dark);
     --color-border: var(--palette-border-dark);
+    --color-border-hover: var(--palette-border-hover-dark);
     --color-text: var(--palette-text-dark);
     --color-text-muted: var(--palette-muted-dark);
-    --color-accent: var(--palette-accent-dark);
+    --color-blue: var(--palette-blue-dark);
+    --color-cyan: var(--palette-cyan-dark);
+    --color-accent: var(--palette-cyan-dark);
     --color-accent-contrast: var(--palette-accent-contrast-dark);
-    --color-status-ok: var(--palette-status-ok-dark);
+    --color-status-ok: var(--palette-ok-dark);
+    --color-status-warn: var(--palette-warn-dark);
+    --color-status-err: var(--palette-err-dark);
+    --shadow-card: 0 1px 2px var(--palette-shadow-dark), 0 12px 28px -14px var(--palette-shadow-dark);
   }
 
   @supports (color: light-dark(white, black)) {
     --color-bg: light-dark(var(--palette-bg-light), var(--palette-bg-dark));
     --color-surface: light-dark(var(--palette-surface-light), var(--palette-surface-dark));
+    --color-surface-elevated: light-dark(
+      var(--palette-surface-elevated-light),
+      var(--palette-surface-elevated-dark)
+    );
     --color-surface-subtle: light-dark(
       var(--palette-surface-subtle-light),
       var(--palette-surface-subtle-dark)
     );
     --color-border: light-dark(var(--palette-border-light), var(--palette-border-dark));
+    --color-border-hover: light-dark(
+      var(--palette-border-hover-light),
+      var(--palette-border-hover-dark)
+    );
     --color-text: light-dark(var(--palette-text-light), var(--palette-text-dark));
     --color-text-muted: light-dark(var(--palette-muted-light), var(--palette-muted-dark));
-    --color-accent: light-dark(var(--palette-accent-light), var(--palette-accent-dark));
+    --color-blue: light-dark(var(--palette-blue-light), var(--palette-blue-dark));
+    --color-cyan: light-dark(var(--palette-cyan-light), var(--palette-cyan-dark));
+    --color-accent: light-dark(var(--palette-cyan-light), var(--palette-cyan-dark));
     --color-accent-contrast: light-dark(
       var(--palette-accent-contrast-light),
       var(--palette-accent-contrast-dark)
     );
-    --color-status-ok: light-dark(
-      var(--palette-status-ok-light),
-      var(--palette-status-ok-dark)
+    --color-status-ok: light-dark(var(--palette-ok-light), var(--palette-ok-dark));
+    --color-status-warn: light-dark(var(--palette-warn-light), var(--palette-warn-dark));
+    --color-status-err: light-dark(var(--palette-err-light), var(--palette-err-dark));
+    --shadow-card: light-dark(
+      0 1px 2px var(--palette-shadow-light),
+      0 1px 2px var(--palette-shadow-dark)
     );
   }
 
@@ -72,10 +122,11 @@
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
 
-  --radius-sm: 0.375rem;
-  --radius-md: 0.625rem;
-  --radius-lg: 0.875rem;
-  --space-xs: 0.375rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --space-2xs: 0.25rem;
+  --space-xs: 0.5rem;
   --space-sm: 0.75rem;
   --space-md: 1rem;
   --space-lg: 1.5rem;
@@ -83,6 +134,14 @@
 
   color-scheme: light dark;
   accent-color: var(--color-accent);
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
 }
 
 @layer reset {
@@ -121,6 +180,9 @@
   body {
     min-block-size: 100dvh;
     background-color: var(--color-bg);
+    background-image:
+      radial-gradient(60rem 30rem at 12% -8%, color-mix(in srgb, var(--color-blue) 16%, transparent), transparent 65%),
+      radial-gradient(50rem 26rem at 88% -10%, color-mix(in srgb, var(--color-cyan) 14%, transparent), transparent 60%);
     color: var(--color-text);
     font-family: var(--font-sans);
     font-size: 1rem;
@@ -145,6 +207,11 @@
   samp {
     font-family: var(--font-mono);
     font-size: 0.9em;
+  }
+
+  svg {
+    display: block;
+    flex-shrink: 0;
   }
 
   :where(a:any-link, button, summary, [tabindex]):focus-visible {
