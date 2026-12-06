@@ -1,19 +1,27 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
-import DeviceInfoSection from './components/DeviceInfoSection'
+import ConnectionDetails from './components/ConnectionDetails'
+import DeviceInformation from './components/DeviceInformation'
 import Footer from './components/Footer'
 import Header from './components/Header'
 import {
   ActivityIcon,
+  AlertIcon,
   GlobeIcon,
   MapPinIcon,
   ServerIcon,
   ShieldIcon,
   SignalIcon,
 } from './components/Icons'
-import InfoCard from './components/InfoCard'
-import StatusBanner from './components/StatusBanner'
-import { createMockDiagnostics } from './utils/mockData'
+import NetworkGrid from './components/NetworkGrid'
+import RefreshButton from './components/RefreshButton'
+import SpeedTestSection from './components/SpeedTestSection'
+import StatusIndicator from './components/StatusIndicator'
+import { useConnectionInfo } from './hooks/useConnectionInfo'
+import { useLatency } from './hooks/useLatency'
+import { useNetworkInfo } from './hooks/useNetworkInfo'
+import { useSpeedTest } from './hooks/useSpeedTest'
+import { getDeviceSnapshot } from './utils/browserInfo'
 
 const THEME_STORAGE_KEY = 'netcheck-color-scheme'
 
@@ -34,11 +42,153 @@ function applyThemeToDocument(theme) {
   }
 }
 
+function formatLocation(network) {
+  if (!network) return null
+  const parts = [network.city, network.region].filter(Boolean)
+  if (parts.length > 0) return parts.join(', ')
+  return network.country || null
+}
+
+function formatLocationSubtext(network) {
+  if (!network?.country) return 'IP-based geolocation'
+  const codeSuffix = network.countryCode ? ` (${network.countryCode})` : ''
+  const tzSuffix = network.timezone ? ` • IP TZ: ${network.timezone}` : ''
+  return `${network.country}${codeSuffix}${tzSuffix}`
+}
+
+function formatIpVersionSubtext(ipVersion) {
+  if (ipVersion === 'IPv4') return '32-bit dotted-quad protocol'
+  if (ipVersion === 'IPv6') return '128-bit hexadecimal protocol'
+  return 'Network layer protocol'
+}
+
+function formatConnectionSubtext(connection) {
+  if (!connection.supported) {
+    return 'Network Information API not supported in this browser'
+  }
+  return `Downlink: ${connection.downlink} • RTT: ${connection.rtt}`
+}
+
+function buildLatencyCard(latency, isOnline) {
+  const { result, status, isTesting, error, runTest } = latency
+
+  let value = 'Unavailable'
+  let badge = 'Idle'
+  let badgeTone = 'neutral'
+  let subtext = 'HTTP request latency (not ICMP ping)'
+
+  if (!isOnline) {
+    value = 'Offline'
+    badge = 'Offline'
+    badgeTone = 'err'
+    subtext = 'Offline — reconnect to measure HTTP latency (not ICMP ping)'
+  } else if (isTesting) {
+    value = null
+    badge = 'Testing'
+    badgeTone = 'info'
+    subtext = 'Testing HTTP request latency (not ICMP ping)…'
+  } else if (status === 'error') {
+    value = 'Failed'
+    badge = 'Error'
+    badgeTone = 'err'
+    subtext = error
+      ? `${error} (HTTP RTT — not ICMP ping)`
+      : 'HTTP request failed (not ICMP ping)'
+  } else if (result) {
+    value = `${result.latencyMs} ms`
+    badge = result.category
+    badgeTone = result.tone
+    subtext = `HTTP RTT via ${result.endpoint} • ${result.measuredAt} (not ICMP ping)`
+  }
+
+  return {
+    id: 'latency',
+    label: 'Network Latency',
+    value,
+    subtext,
+    badge,
+    badgeTone,
+    icon: <ActivityIcon />,
+    mono: true,
+    isLoading: isTesting,
+    action: {
+      label: 'Test Again',
+      loadingLabel: 'Testing…',
+      isBusy: isTesting,
+      disabled: !isOnline,
+      onClick: runTest,
+    },
+  }
+}
+
+function buildNetworkItems(network, connection, latency, isOnline) {
+  return [
+    {
+      id: 'public-ip',
+      label: 'Public IP Address',
+      value: network?.ip,
+      subtext: network?.source ? `Resolved via ${network.source}` : 'External WAN endpoint',
+      icon: <GlobeIcon />,
+      mono: true,
+      copyable: true,
+    },
+    {
+      id: 'isp-provider',
+      label: 'ISP Provider',
+      value: network?.isp,
+      subtext: network?.asn
+        ? `Autonomous System ${network.asn}`
+        : 'Internet service provider',
+      badge: network?.asn || undefined,
+      badgeTone: 'info',
+      icon: <ServerIcon />,
+    },
+    {
+      id: 'location',
+      label: 'Approximate Location',
+      value: formatLocation(network),
+      subtext: formatLocationSubtext(network),
+      icon: <MapPinIcon />,
+    },
+    buildLatencyCard(latency, isOnline),
+    {
+      id: 'ip-version',
+      label: 'IP Version',
+      value: network?.ipVersion,
+      subtext: formatIpVersionSubtext(network?.ipVersion),
+      badge: network?.ipVersion && network.ipVersion !== 'Unknown' ? 'Active' : undefined,
+      badgeTone: 'ok',
+      icon: <ShieldIcon />,
+      mono: true,
+    },
+    {
+      id: 'connection-type',
+      label: 'Connection Type',
+      value: connection.effectiveType,
+      subtext: formatConnectionSubtext(connection),
+      badge: connection.supported ? 'Live API' : 'Not supported',
+      badgeTone: connection.supported ? 'info' : 'neutral',
+      icon: <SignalIcon />,
+      mono: connection.supported,
+    },
+  ]
+}
+
 function App() {
   const [theme, setTheme] = useState(readInitialTheme)
-  const [diagnostics, setDiagnostics] = useState(() => createMockDiagnostics(24))
-  const [isLoading, setIsLoading] = useState(false)
-  const refreshTimerRef = useRef(null)
+  const {
+    data: networkInfo,
+    isLoading: isNetworkLoading,
+    error,
+    lastChecked,
+    isOnline,
+    refresh: refreshNetwork,
+  } = useNetworkInfo()
+
+  const latency = useLatency()
+  const speedTest = useSpeedTest()
+  const { connection, refreshConnection } = useConnectionInfo()
+  const [deviceInfo, setDeviceInfo] = useState(() => getDeviceSnapshot())
 
   useEffect(() => {
     function handleStorageChange(event) {
@@ -54,9 +204,6 @@ function App() {
     window.addEventListener('storage', handleStorageChange)
     return () => {
       window.removeEventListener('storage', handleStorageChange)
-      if (refreshTimerRef.current) {
-        window.clearTimeout(refreshTimerRef.current)
-      }
     }
   }, [])
 
@@ -66,73 +213,15 @@ function App() {
     applyThemeToDocument(nextTheme)
   }
 
-  function handleRefresh() {
-    if (isLoading) return
-    setIsLoading(true)
-
-    refreshTimerRef.current = window.setTimeout(() => {
-      const simulatedLatency = Math.floor(18 + Math.random() * 24)
-      setDiagnostics(createMockDiagnostics(simulatedLatency))
-      setIsLoading(false)
-    }, 650)
+  function handleRefreshAll() {
+    refreshConnection()
+    setDeviceInfo(getDeviceSnapshot())
+    refreshNetwork()
+    latency.runTest()
   }
 
-  const { network, device } = diagnostics
-
-  const primaryCards = [
-    {
-      id: 'public-ip',
-      label: 'Public IP Address',
-      value: network.publicIp,
-      subtext: 'External WAN endpoint',
-      icon: <GlobeIcon />,
-      mono: true,
-      copyable: true,
-    },
-    {
-      id: 'isp-provider',
-      label: 'ISP Provider',
-      value: network.isp,
-      subtext: `Autonomous System ${network.asn}`,
-      badge: network.asn,
-      badgeTone: 'info',
-      icon: <ServerIcon />,
-    },
-    {
-      id: 'location',
-      label: 'Approximate Location',
-      value: network.location,
-      subtext: `${network.country} • IP-based estimate`,
-      icon: <MapPinIcon />,
-    },
-    {
-      id: 'latency',
-      label: 'Network Latency',
-      value: network.latency,
-      subtext: 'Estimated HTTP round-trip time',
-      badge: network.latencyBadge,
-      badgeTone: network.latencyTone,
-      icon: <ActivityIcon />,
-      mono: true,
-    },
-    {
-      id: 'ip-version',
-      label: 'IP Version',
-      value: network.ipVersion,
-      subtext: '32-bit address protocol active',
-      badge: 'Active',
-      badgeTone: 'ok',
-      icon: <ShieldIcon />,
-      mono: true,
-    },
-    {
-      id: 'connection-type',
-      label: 'Connection Type',
-      value: network.connectionType,
-      subtext: network.downlinkEstimate,
-      icon: <SignalIcon />,
-    },
-  ]
+  const isRefreshingAny = isNetworkLoading || latency.isTesting
+  const networkItems = buildNetworkItems(networkInfo, connection, latency, isOnline)
 
   return (
     <div className="app-shell">
@@ -141,46 +230,66 @@ function App() {
       </a>
 
       <Header
-        isLoading={isLoading}
-        onRefresh={handleRefresh}
+        title="NetCheck"
+        subtitle="Network Information & Diagnostics"
         theme={theme}
         onToggleTheme={handleToggleTheme}
-      />
+      >
+        <RefreshButton isLoading={isRefreshingAny} onClick={handleRefreshAll} />
+      </Header>
 
       <main id="main-content" className="dashboard-main" tabIndex={-1}>
-        <StatusBanner
-          isOnline={diagnostics.isOnline}
-          isLoading={isLoading}
-          lastChecked={diagnostics.lastChecked}
+        <StatusIndicator
+          isOnline={isOnline}
+          isLoading={isNetworkLoading}
+          hasError={Boolean(error)}
+          lastChecked={lastChecked}
+          sectionNote={
+            networkInfo?.source ? `Provider: ${networkInfo.source}` : 'Live diagnostics'
+          }
         />
 
-        <section className="section-block" aria-labelledby="network-cards-heading">
-          <div className="section-header">
-            <h2 id="network-cards-heading" className="section-title">
-              Network Diagnostics
-            </h2>
-            <span className="section-note">6 core connection metrics</span>
-          </div>
+        {error && !isNetworkLoading ? (
+          <div className="error-banner" role="alert">
+            <div className="error-banner-content">
+              <span className="error-banner-icon">
+                <AlertIcon size={18} />
+              </span>
+              <div>
+                <p className="error-banner-title">Network lookup error</p>
+                <p className="error-banner-message">
+                  {error}
+                  {networkInfo ? ' Showing last retrieved values.' : ''}
+                </p>
+              </div>
+            </div>
 
-          <div className="info-grid">
-            {primaryCards.map((card) => (
-              <InfoCard
-                key={card.id}
-                icon={card.icon}
-                label={card.label}
-                value={card.value}
-                subtext={card.subtext}
-                badge={card.badge}
-                badgeTone={card.badgeTone}
-                mono={card.mono}
-                copyable={card.copyable}
-                isLoading={isLoading}
-              />
-            ))}
+            <button
+              type="button"
+              className="btn"
+              onClick={handleRefreshAll}
+              disabled={isRefreshingAny}
+            >
+              Retry lookup
+            </button>
           </div>
-        </section>
+        ) : null}
 
-        <DeviceInfoSection device={device} isLoading={isLoading} />
+        <NetworkGrid
+          items={networkItems}
+          isLoading={isNetworkLoading}
+          note={
+            networkInfo?.source
+              ? `Resolved via ${networkInfo.source}`
+              : '6 core connection metrics'
+          }
+        />
+
+        <SpeedTestSection speedTest={speedTest} />
+
+        <ConnectionDetails connection={connection} />
+
+        <DeviceInformation device={deviceInfo} />
       </main>
 
       <Footer />
