@@ -1,12 +1,12 @@
 import { ClockIcon, CpuIcon, MonitorIcon, TerminalIcon } from './Icons'
 import SkeletonText from './SkeletonText'
 
-function DeviceInfoSection({ device, isLoading }) {
-  const fields = [
+function buildDefaultFields(device) {
+  return [
     {
       id: 'browser',
       label: 'Browser Name',
-      value: device.browser,
+      value: device?.browser,
       icon: <MonitorIcon size={15} />,
       mono: false,
       wide: false,
@@ -14,7 +14,7 @@ function DeviceInfoSection({ device, isLoading }) {
     {
       id: 'os',
       label: 'Operating System',
-      value: device.os,
+      value: device?.os,
       icon: <CpuIcon size={15} />,
       mono: false,
       wide: false,
@@ -22,7 +22,7 @@ function DeviceInfoSection({ device, isLoading }) {
     {
       id: 'timezone',
       label: 'Timezone',
-      value: device.timezone,
+      value: device?.timezone,
       icon: <ClockIcon size={15} />,
       mono: true,
       wide: false,
@@ -30,25 +30,36 @@ function DeviceInfoSection({ device, isLoading }) {
     {
       id: 'user-agent',
       label: 'User Agent',
-      value: device.userAgent,
+      value: device?.userAgent,
       icon: <TerminalIcon size={15} />,
       mono: true,
       wide: true,
     },
   ]
+}
+
+function DeviceInformation({
+  device = {},
+  fields,
+  isLoading = false,
+  title = 'Device Information',
+  note = 'Client runtime environment',
+  fallbackValue = 'Unavailable',
+}) {
+  const resolvedFields = fields ?? buildDefaultFields(device)
 
   return (
     <section className="section-block" aria-labelledby="device-section-heading">
       <div className="section-header">
         <h2 id="device-section-heading" className="section-title">
-          Device Information
+          {title}
         </h2>
-        <span className="section-note">Client runtime environment</span>
+        {note ? <span className="section-note">{note}</span> : null}
       </div>
 
       <div className="device-panel">
         <dl className="device-grid">
-          {fields.map((field) => (
+          {resolvedFields.map((field) => (
             <div
               key={field.id}
               className={`device-item ${field.wide ? 'device-item-wide' : ''}`.trim()}
@@ -64,7 +75,7 @@ function DeviceInfoSection({ device, isLoading }) {
                     height="1.125rem"
                   />
                 ) : (
-                  field.value
+                  field.value || fallbackValue
                 )}
               </dd>
             </div>
@@ -75,4 +86,4 @@ function DeviceInfoSection({ device, isLoading }) {
   )
 }
 
-export default DeviceInfoSection
+export default DeviceInformation
