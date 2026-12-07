@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createLocalHistoryAdapter } from '../src/services/historyRepository.js'
-import { lookupAllDnsRecords, lookupDnsRecord } from '../src/services/dnsService.js'
+import {
+  lookupAllDnsRecords,
+  lookupDnsRecord,
+  probeDohResolvers,
+} from '../src/services/dnsService.js'
 import { measureHttpLatency, classifyLatency } from '../src/services/latencyService.js'
 import { getNetworkInfo } from '../src/services/networkService.js'
+import {
+  buildDiagnosticReportData,
+  createDiagnosticPdfDocument,
+} from '../src/services/pdfReportService.js'
 import {
   calculateJitter,
   calculateMbps,
@@ -38,6 +46,12 @@ import {
   getUserAgent,
 } from '../src/utils/browserInfo.js'
 import { getConnectionDetails } from '../src/utils/connectionInfo.js'
+import {
+  BROWSER_ACCESS_BOUNDARIES,
+  TESTED_PRIVACY_CAPABILITIES,
+  WEB_REQUEST_EXPOSURES,
+  getBrowserPrivacySnapshot,
+} from '../src/utils/privacyInfo.js'
 
 test('networkService: returns normalized data on primary 200 without extra calls', async () => {
   const originalFetch = globalThis.fetch
@@ -52,6 +66,8 @@ test('networkService: returns normalized data on primary 200 without extra calls
         city: 'Pune',
         region: 'Maharashtra',
         country: 'IN',
+        postal: '411001',
+        loc: '18.5204,73.8567',
         org: 'AS13335 Cloudflare Inc',
         timezone: 'Asia/Kolkata',
       }),
@@ -64,6 +80,9 @@ test('networkService: returns normalized data on primary 200 without extra calls
     assert.equal(callCount, 1)
     assert.equal(info.ip, '203.0.113.10')
     assert.equal(info.ipVersion, 'IPv4')
+    assert.equal(info.postal, '411001')
+    assert.equal(info.latitude, 18.5204)
+    assert.equal(info.longitude, 73.8567)
     assert.equal(info.asn, 'AS13335')
     assert.equal(info.isp, 'Cloudflare Inc')
     assert.equal(info.country, 'India')
@@ -87,15 +106,21 @@ test('networkService: falls back cleanly on HTTP 429 and ipapi error flag', asyn
         status: 200,
       })
     }
+    if (url.includes('geojs.io')) {
+      return new Response('unavailable', { status: 503 })
+    }
     return new Response(JSON.stringify({ ip: '2001:db8::1' }), { status: 200 })
   }
 
   try {
     const info = await getNetworkInfo()
-    assert.equal(visited.length, 3)
+    assert.equal(visited.length, 4)
     assert.equal(info.ip, '2001:db8::1')
     assert.equal(info.ipVersion, 'IPv6')
     assert.equal(info.city, null)
+    assert.equal(info.postal, null)
+    assert.equal(info.latitude, null)
+    assert.equal(info.longitude, null)
     assert.equal(info.isp, null)
     assert.equal(info.source, 'api.ipify.org')
   } finally {
@@ -793,5 +818,182 @@ test('networkMonitorUtils: formats durations, computes online/offline spans, and
     if (originalNavigator) {
       Object.defineProperty(globalThis, 'navigator', originalNavigator)
     }
+  }
+})
+
+test('pdfReportService: generates valid PDF with live telemetry and handles missing data', () => {
+  const analysis = analyzeNetworkQuality({
+    isOnline: true,
+    latencyMs: 42,
+    latencySource: 'speedtest',
+    jitterMs: 5.5,
+    latencySamples: [45, 42, 40, 44, 41],
+    downloadMbps: 85.4,
+    uploadMbps: 24.1,
+  })
+
+  const fullReport = buildDiagnosticReportData({
+    networkInfo: {
+      ip: '198.51.100.25',
+      ipVersion: 'IPv4',
+      isp: 'Example Fiber',
+      asn: 'AS64500',
+      city: 'Pune',
+      region: 'Maharashtra',
+      country: 'India',
+      countryCode: 'IN',
+      postal: '411001',
+      latitude: 18.5204,
+      longitude: 73.8567,
+      timezone: 'Asia/Kolkata',
+      source: 'ipinfo.io',
+    },
+    isOnline: true,
+    latency: {
+      result: {
+        latencyMs: 48,
+        category: 'Low',
+        endpoint: 'cloudflare.com',
+        measuredAt: '01:00:00 AM',
+      },
+    },
+    speedTest: {
+      results: {
+        latencyMs: 42,
+        jitterMs: 5.5,
+        latencySamples: [45, 42, 40, 44, 41],
+        downloadMbps: 85.4,
+        uploadMbps: 24.1,
+        endpoint: 'speed.cloudflare.com',
+        testedAt: '01:01:00 AM',
+      },
+    },
+    qualityAnalysis: analysis,
+    connection: {
+      supported: true,
+      effectiveType: '4G',
+      downlink: '10 Mbps',
+      rtt: '50 ms',
+      saveData: 'Disabled',
+    },
+    deviceInfo: {
+      browser: 'Chrome 131',
+      os: 'Windows',
+      timezone: 'Asia/Calcutta (UTC+5:30)',
+      userAgent: 'Mozilla/5.0 TestAgent',
+    },
+    generatedAt: new Date('2026-12-08T01:15:00'),
+  })
+
+  assert.match(fullReport.filename, /^netcheck-diagnostic-report-2026-12-08/)
+  assert.ok(fullReport.summaryRows.some(([, v]) => v === '198.51.100.25'))
+  assert.ok(fullReport.performanceRows.some(([, v]) => v === '85.40 Mbps'))
+
+  const fullDoc = createDiagnosticPdfDocument(fullReport)
+  const fullPdfBytes = new Uint8Array(fullDoc.output('arraybuffer'))
+  assert.ok(fullPdfBytes.byteLength > 2000)
+  assert.equal(String.fromCharCode(...fullPdfBytes.slice(0, 5)), '%PDF-')
+
+  // Missing / offline data must render cleanly without null/undefined
+  const missingReport = buildDiagnosticReportData({
+    networkInfo: null,
+    isOnline: false,
+    networkError: 'Offline',
+    qualityAnalysis: analyzeNetworkQuality({ isOnline: false }),
+    connection: { supported: false },
+    deviceInfo: {},
+  })
+
+  const serialized = JSON.stringify(missingReport)
+  assert.equal(serialized.includes('undefined'), false)
+  assert.equal(serialized.includes('NaN'), false)
+  const missingDoc = createDiagnosticPdfDocument(missingReport)
+  assert.ok(missingDoc.output('arraybuffer').byteLength > 1500)
+})
+
+test('privacyInfo: classifies HTTPS, secure context, GPC, DNT, and browser boundaries accurately', () => {
+  const httpsSnapshot = getBrowserPrivacySnapshot({
+    window: {
+      location: {
+        protocol: 'https:',
+        hostname: 'netcheck.example',
+        origin: 'https://netcheck.example',
+      },
+      isSecureContext: true,
+      RTCPeerConnection: function MockRtc() {},
+    },
+    navigator: {
+      cookieEnabled: true,
+      doNotTrack: '1',
+      globalPrivacyControl: true,
+    },
+    crypto: { subtle: {} },
+  })
+
+  assert.equal(httpsSnapshot.isHttps, true)
+  assert.equal(httpsSnapshot.transportBadge, 'HTTPS')
+  assert.equal(httpsSnapshot.secureContextBadge, 'Secure')
+  assert.equal(httpsSnapshot.webCryptoAvailable, true)
+  assert.equal(httpsSnapshot.doNotTrack, 'Enabled (DNT: 1)')
+  assert.equal(httpsSnapshot.globalPrivacyControl, 'Enabled (Sec-GPC: 1)')
+  assert.equal(httpsSnapshot.indicators.length, 7)
+
+  const insecureSnapshot = getBrowserPrivacySnapshot({
+    window: {
+      location: {
+        protocol: 'http:',
+        hostname: 'example.com',
+        origin: 'http://example.com',
+      },
+      isSecureContext: false,
+    },
+    navigator: { cookieEnabled: false },
+    crypto: {},
+  })
+
+  assert.equal(insecureSnapshot.isHttps, false)
+  assert.equal(insecureSnapshot.transportBadge, 'HTTP')
+  assert.equal(insecureSnapshot.transportTone, 'warn')
+  assert.equal(insecureSnapshot.secureContextBadge, 'Restricted')
+  assert.equal(insecureSnapshot.webCryptoAvailable, false)
+
+  assert.ok(WEB_REQUEST_EXPOSURES.length >= 3)
+  assert.ok(TESTED_PRIVACY_CAPABILITIES.length >= 3)
+  assert.ok(BROWSER_ACCESS_BOUNDARIES.length >= 4)
+})
+
+test('dnsService.probeDohResolvers: probes resolvers independently and records DNSSEC flags', async () => {
+  const originalFetch = globalThis.fetch
+
+  globalThis.fetch = async (url) => {
+    if (url.includes('cloudflare-dns.com')) {
+      return new Response(
+        JSON.stringify({
+          Status: 0,
+          AD: true,
+          RA: true,
+          Answer: [{ name: 'example.com.', type: 1, TTL: 300, data: '93.184.215.14' }],
+        }),
+        { status: 200 },
+      )
+    }
+    return new Response('service unavailable', { status: 503 })
+  }
+
+  try {
+    const result = await probeDohResolvers({ testDomain: 'example.com' })
+    assert.equal(result.resolvers.length, 2)
+    assert.equal(result.reachableCount, 1)
+
+    const cf = result.resolvers.find((r) => r.endpointHost === 'cloudflare-dns.com')
+    const gg = result.resolvers.find((r) => r.endpointHost === 'dns.google')
+
+    assert.equal(cf.status, 'Reachable')
+    assert.equal(cf.dnssecValidated, true)
+    assert.equal(cf.resolvedSample, '93.184.215.14')
+    assert.equal(gg.status, 'Unreachable')
+    assert.match(gg.error, /HTTP 503/)
+  } finally {
+    globalThis.fetch = originalFetch
   }
 })
