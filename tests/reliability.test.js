@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createLocalHistoryAdapter } from '../src/services/historyRepository.js'
+import { lookupAllDnsRecords, lookupDnsRecord } from '../src/services/dnsService.js'
 import { measureHttpLatency, classifyLatency } from '../src/services/latencyService.js'
 import { getNetworkInfo } from '../src/services/networkService.js'
 import {
@@ -8,6 +10,27 @@ import {
   calculateMedian,
   runSpeedTest,
 } from '../src/services/speedTestService.js'
+import { checkWebsiteConnectivity } from '../src/services/websiteCheckerService.js'
+import {
+  formatTtl,
+  normalizeAndValidateDomain,
+  parseDnsAnswer,
+} from '../src/utils/dnsUtils.js'
+import { normalizeAndValidateWebsiteUrl } from '../src/utils/urlUtils.js'
+import {
+  computeHistoryStats,
+  filterHistoryByRange,
+  parseStoredHistory,
+} from '../src/utils/historyAnalytics.js'
+import {
+  analyzeNetworkQuality,
+  classifyQualityScore,
+} from '../src/utils/networkQualityAnalyzer.js'
+import {
+  computeSessionDurations,
+  formatDuration,
+  readMonitorConnectionSnapshot,
+} from '../src/utils/networkMonitorUtils.js'
 import {
   getBrowserInfo,
   getBrowserTimezone,
@@ -393,4 +416,382 @@ test('speedTestService: handles endpoint HTTP failures and cancellation', async 
     () => runSpeedTest({ signal: controller.signal }),
     (err) => err.name === 'AbortError',
   )
+})
+
+test('networkQualityAnalyzer: computes Excellent score for strong full telemetry', () => {
+  const result = analyzeNetworkQuality({
+    isOnline: true,
+    latencyMs: 32,
+    latencySource: 'speedtest',
+    jitterMs: 4.5,
+    latencySamples: [35, 31, 33, 29, 34, 32],
+    downloadMbps: 120,
+    uploadMbps: 45,
+  })
+
+  assert.equal(result.isPartial, false)
+  assert.equal(result.measuredCount, 5)
+  assert.equal(result.availableMaxPoints, 100)
+  assert.ok(result.score >= 85)
+  assert.equal(result.classification.label, 'Excellent')
+  assert.equal(result.missingMetrics.length, 0)
+  assert.equal(result.findings[0].id, 'healthy')
+})
+
+test('networkQualityAnalyzer: detects high latency, jitter, and slow speeds accurately', () => {
+  const result = analyzeNetworkQuality({
+    isOnline: true,
+    latencyMs: 340,
+    latencySource: 'speedtest',
+    jitterMs: 85,
+    latencySamples: [300, 390, 290, 410, 340],
+    downloadMbps: 4.5,
+    uploadMbps: 0.8,
+  })
+
+  const findingIds = result.findings.map((f) => f.id)
+  assert.ok(findingIds.includes('high-latency'))
+  assert.ok(findingIds.includes('unstable-jitter'))
+  assert.ok(findingIds.includes('slow-download'))
+  assert.ok(findingIds.includes('slow-upload'))
+  assert.ok(result.score < 40)
+  assert.equal(result.classification.label, 'Poor')
+  assert.ok(result.recommendations.length >= 4)
+})
+
+test('networkQualityAnalyzer: identifies missing metrics cleanly and normalizes partial score', () => {
+  const result = analyzeNetworkQuality({
+    isOnline: true,
+    latencyMs: 40,
+    latencySource: 'probe',
+  })
+
+  assert.equal(result.isPartial, true)
+  assert.equal(result.measuredCount, 2)
+  assert.equal(result.availableMaxPoints, 35)
+  assert.deepEqual(result.missingMetrics, [
+    'Download Speed',
+    'Upload Speed',
+    'Jitter',
+  ])
+  assert.equal(result.score, 100)
+  assert.ok(result.findings.some((f) => f.id === 'missing-metrics'))
+})
+
+test('networkQualityAnalyzer: handles offline state with score 0 and Poor rating', () => {
+  const result = analyzeNetworkQuality({ isOnline: false })
+  assert.equal(result.score, 0)
+  assert.equal(result.classification.label, 'Poor')
+  assert.equal(result.findings[0].id, 'offline')
+  assert.equal(classifyQualityScore(72).label, 'Good')
+  assert.equal(classifyQualityScore(48).label, 'Fair')
+})
+
+test('historyAnalytics: parses corrupted JSON safely and filters/aggregates accurately', () => {
+  assert.deepEqual(parseStoredHistory('{not-json'), {
+    records: [],
+    hadCorruption: true,
+  })
+  assert.deepEqual(parseStoredHistory('{"wrong":true}'), {
+    records: [],
+    hadCorruption: true,
+  })
+
+  const now = new Date('2026-12-07T15:00:00Z').getTime()
+  const day = 24 * 60 * 60 * 1000
+  const mixed = JSON.stringify([
+    {
+      id: 'r1',
+      timestamp: now - 30 * 60 * 1000,
+      latencyMs: 40,
+      jitterMs: 5,
+      downloadMbps: 80,
+      uploadMbps: 20,
+      qualityScore: 88,
+      qualityLabel: 'Excellent',
+    },
+    { id: 'bad', timestamp: 'invalid', latencyMs: -5 },
+    {
+      id: 'r2',
+      timestamp: now - 4 * day,
+      latencyMs: 60,
+      jitterMs: 10,
+      downloadMbps: 40,
+      uploadMbps: 10,
+      qualityScore: 70,
+      qualityLabel: 'Good',
+    },
+    {
+      id: 'r3',
+      timestamp: now - 20 * day,
+      latencyMs: 100,
+      jitterMs: 20,
+      downloadMbps: 20,
+      uploadMbps: 5,
+      qualityScore: 55,
+      qualityLabel: 'Fair',
+    },
+  ])
+
+  const parsed = parseStoredHistory(mixed)
+  assert.equal(parsed.hadCorruption, true)
+  assert.equal(parsed.records.length, 3)
+
+  assert.equal(filterHistoryByRange(parsed.records, 'today', now).length, 1)
+  assert.equal(filterHistoryByRange(parsed.records, '7d', now).length, 2)
+  assert.equal(filterHistoryByRange(parsed.records, '30d', now).length, 3)
+
+  const stats7d = computeHistoryStats(filterHistoryByRange(parsed.records, '7d', now))
+  assert.equal(stats7d.count, 2)
+  assert.equal(stats7d.avgLatencyMs, 50)
+  assert.equal(stats7d.avgDownloadMbps, 60)
+  assert.equal(stats7d.bestDownloadMbps, 80)
+
+  const emptyStats = computeHistoryStats([])
+  assert.equal(emptyStats.avgLatencyMs, null)
+  assert.equal(emptyStats.bestDownloadMbps, null)
+})
+
+test('historyRepository: supports add, remove, clear, and corruption recovery', () => {
+  const store = new Map([['k', 'corrupted-payload']])
+  const mockStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, v),
+    removeItem: (k) => store.delete(k),
+  }
+
+  const repo = createLocalHistoryAdapter({
+    storageKey: 'k',
+    getStorage: () => mockStorage,
+  })
+
+  const initial = repo.load()
+  assert.equal(initial.hadCorruption, true)
+  assert.deepEqual(initial.records, [])
+
+  const afterAdd1 = repo.add({
+    id: 's1',
+    latencyMs: 50,
+    jitterMs: 4,
+    downloadMbps: 55,
+    uploadMbps: 15,
+    qualityScore: 82,
+    qualityLabel: 'Excellent',
+  })
+  assert.equal(afterAdd1.length, 1)
+
+  const afterRemove = repo.remove('s1')
+  assert.equal(afterRemove.length, 0)
+
+  repo.add({
+    id: 's2',
+    latencyMs: 30,
+    jitterMs: 2,
+    downloadMbps: 90,
+    uploadMbps: 30,
+    qualityScore: 92,
+    qualityLabel: 'Excellent',
+  })
+  assert.deepEqual(repo.clear(), [])
+  assert.equal(repo.load().records.length, 0)
+})
+
+test('dnsUtils: validates domains and parses MX/TXT/A answers cleanly', () => {
+  assert.deepEqual(normalizeAndValidateDomain('https://Example.COM/docs?x=1'), {
+    valid: true,
+    domain: 'example.com',
+    error: null,
+  })
+  assert.equal(normalizeAndValidateDomain('').valid, false)
+  assert.equal(normalizeAndValidateDomain('localhost').valid, false)
+  assert.equal(normalizeAndValidateDomain('8.8.8.8').valid, false)
+  assert.equal(normalizeAndValidateDomain('-bad.com').valid, false)
+
+  const mx = parseDnsAnswer(
+    { name: 'google.com.', type: 15, TTL: 300, data: '10 smtp.google.com.' },
+    'MX',
+  )
+  assert.equal(mx.type, 'MX')
+  assert.equal(mx.priority, 10)
+  assert.equal(mx.value, 'smtp.google.com')
+  assert.equal(mx.ttl, 300)
+
+  const txt = parseDnsAnswer(
+    { name: 'example.com.', type: 16, TTL: 3600, data: '"v=spf1 -all"' },
+    'TXT',
+  )
+  assert.equal(txt.value, 'v=spf1 -all')
+  assert.equal(formatTtl(300), '300s (5m)')
+  assert.equal(formatTtl(3600), '3600s (1h)')
+})
+
+test('dnsService: queries DoH, falls back to Google DNS, and handles NXDOMAIN', async () => {
+  const originalFetch = globalThis.fetch
+
+  globalThis.fetch = async (url) => {
+    if (url.includes('cloudflare-dns.com')) {
+      return new Response('bad gateway', { status: 502 })
+    }
+    if (
+      url.includes('dns.google') &&
+      url.includes('name=google.com') &&
+      url.includes('type=MX')
+    ) {
+      return new Response(
+        JSON.stringify({
+          Status: 0,
+          Answer: [
+            { name: 'google.com.', type: 15, TTL: 240, data: '10 smtp.google.com.' },
+          ],
+        }),
+        { status: 200 },
+      )
+    }
+    return new Response(JSON.stringify({ Status: 3 }), { status: 200 })
+  }
+
+  try {
+    const mxRes = await lookupDnsRecord('google.com', 'MX')
+    assert.equal(mxRes.statusText, 'NOERROR')
+    assert.equal(mxRes.records.length, 1)
+    assert.equal(mxRes.records[0].priority, 10)
+    assert.match(mxRes.provider, /Google Public DNS/)
+
+    const nxRes = await lookupAllDnsRecords('missing-example-domain.test')
+    assert.equal(nxRes.statusText, 'NXDOMAIN')
+    assert.equal(nxRes.records.length, 0)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('urlUtils: normalizes and validates website URLs safely', () => {
+  const autoHttps = normalizeAndValidateWebsiteUrl('api.github.com')
+  assert.equal(autoHttps.valid, true)
+  assert.equal(autoHttps.url, 'https://api.github.com/')
+
+  const explicitHttp = normalizeAndValidateWebsiteUrl('http://localhost:3000/health')
+  assert.equal(explicitHttp.valid, true)
+  assert.equal(explicitHttp.url, 'http://localhost:3000/health')
+
+  assert.equal(normalizeAndValidateWebsiteUrl('').valid, false)
+  assert.equal(normalizeAndValidateWebsiteUrl('javascript:alert(1)').valid, false)
+  assert.equal(normalizeAndValidateWebsiteUrl('ftp://files.example.com').valid, false)
+  assert.equal(normalizeAndValidateWebsiteUrl('https://user:pass@example.com').valid, false)
+  assert.equal(normalizeAndValidateWebsiteUrl('invalid host').valid, false)
+})
+
+test('websiteCheckerService: distinguishes CORS success, CORS restriction, failure, and timeout', async () => {
+  const originalFetch = globalThis.fetch
+
+  try {
+    // 1. Direct CORS 200
+    globalThis.fetch = async () =>
+      new Response('ok', { status: 200, statusText: 'OK' })
+    const okRes = await checkWebsiteConnectivity('https://api.github.com/')
+    assert.equal(okRes.state, 'reachable')
+    assert.equal(okRes.httpStatus, 200)
+    assert.equal(okRes.corsRestricted, false)
+
+    // 2. Direct CORS 404
+    globalThis.fetch = async () =>
+      new Response('missing', { status: 404, statusText: 'Not Found' })
+    const errRes = await checkWebsiteConnectivity('https://api.github.com/missing')
+    assert.equal(errRes.state, 'http-error')
+    assert.equal(errRes.httpStatus, 404)
+
+    // 3. CORS blocked -> no-cors succeeds (opaque)
+    globalThis.fetch = async (_url, opts) => {
+      if (opts.mode === 'cors') throw new TypeError('CORS blocked')
+      return { type: 'opaque', status: 0 }
+    }
+    const corsRes = await checkWebsiteConnectivity('https://example.com/')
+    assert.equal(corsRes.state, 'cors-restricted')
+    assert.equal(corsRes.corsRestricted, true)
+    assert.equal(corsRes.statusLabel, 'Hidden by CORS')
+
+    // 4. Both CORS and no-cors fail
+    globalThis.fetch = async () => {
+      throw new TypeError('Failed to fetch')
+    }
+    const failRes = await checkWebsiteConnectivity('https://nonexistent.invalid/')
+    assert.equal(failRes.state, 'failed')
+    assert.match(failRes.note, /does not prove/i)
+
+    // 5. Timeout
+    globalThis.fetch = (_url, { signal }) =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener(
+          'abort',
+          () => reject(new DOMException('Aborted', 'AbortError')),
+          { once: true },
+        )
+      })
+    const timeoutRes = await checkWebsiteConnectivity('https://slow.example/', {
+      timeoutMs: 25,
+    })
+    assert.equal(timeoutRes.state, 'timeout')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('networkMonitorUtils: formats durations, computes online/offline spans, and reads connection safely', () => {
+  assert.equal(formatDuration(0), '00:00')
+  assert.equal(formatDuration(65_000), '01:05')
+  assert.equal(formatDuration(3_723_000), '1h 02m 03s')
+
+  const durOnline = computeSessionDurations({
+    isMonitoring: true,
+    isOnline: true,
+    onlineAccumulatedMs: 10_000,
+    offlineAccumulatedMs: 3_000,
+    activeSegmentStartMs: 1_000,
+    nowMs: 6_000,
+  })
+  assert.equal(durOnline.onlineMs, 15_000)
+  assert.equal(durOnline.offlineMs, 3_000)
+
+  const durPaused = computeSessionDurations({
+    isMonitoring: false,
+    isOnline: false,
+    onlineAccumulatedMs: 15_000,
+    offlineAccumulatedMs: 3_000,
+    activeSegmentStartMs: 6_000,
+    nowMs: 20_000,
+  })
+  assert.equal(durPaused.onlineMs, 15_000)
+  assert.equal(durPaused.offlineMs, 3_000)
+
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  try {
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: {
+        onLine: true,
+        connection: { type: 'wifi', effectiveType: '4g' },
+      },
+    })
+    assert.deepEqual(readMonitorConnectionSnapshot(), {
+      isOnline: true,
+      supported: true,
+      connectionType: 'wifi',
+      effectiveType: '4G',
+    })
+
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { onLine: false },
+    })
+    assert.deepEqual(readMonitorConnectionSnapshot(), {
+      isOnline: false,
+      supported: false,
+      connectionType: 'Not supported',
+      effectiveType: 'Not supported',
+    })
+  } finally {
+    if (originalNavigator) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigator)
+    }
+  }
 })

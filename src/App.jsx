@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 import ConnectionDetails from './components/ConnectionDetails'
 import DeviceInformation from './components/DeviceInformation'
+import DnsLookupSection from './components/DnsLookupSection'
 import Footer from './components/Footer'
 import Header from './components/Header'
+import HistoryAnalyticsSection from './components/HistoryAnalyticsSection'
+import LiveMonitorSection from './components/LiveMonitorSection'
 import {
   ActivityIcon,
   AlertIcon,
@@ -14,14 +17,21 @@ import {
   SignalIcon,
 } from './components/Icons'
 import NetworkGrid from './components/NetworkGrid'
+import QualityAnalyzerSection from './components/QualityAnalyzerSection'
 import RefreshButton from './components/RefreshButton'
 import SpeedTestSection from './components/SpeedTestSection'
 import StatusIndicator from './components/StatusIndicator'
+import WebsiteCheckerSection from './components/WebsiteCheckerSection'
 import { useConnectionInfo } from './hooks/useConnectionInfo'
+import { useDnsLookup } from './hooks/useDnsLookup'
 import { useLatency } from './hooks/useLatency'
+import { useNetworkHistory } from './hooks/useNetworkHistory'
 import { useNetworkInfo } from './hooks/useNetworkInfo'
+import { useNetworkMonitor } from './hooks/useNetworkMonitor'
 import { useSpeedTest } from './hooks/useSpeedTest'
+import { useWebsiteChecker } from './hooks/useWebsiteChecker'
 import { getDeviceSnapshot } from './utils/browserInfo'
+import { analyzeNetworkQuality } from './utils/networkQualityAnalyzer'
 
 const THEME_STORAGE_KEY = 'netcheck-color-scheme'
 
@@ -186,7 +196,39 @@ function App() {
   } = useNetworkInfo()
 
   const latency = useLatency()
-  const speedTest = useSpeedTest()
+  const history = useNetworkHistory()
+  const { addSession } = history
+
+  const handleSpeedTestComplete = useCallback(
+    (finalResults) => {
+      const completedAnalysis = analyzeNetworkQuality({
+        isOnline: true,
+        latencyMs: finalResults.latencyMs,
+        latencySource: 'speedtest',
+        jitterMs: finalResults.jitterMs,
+        latencySamples: finalResults.latencySamples,
+        downloadMbps: finalResults.downloadMbps,
+        uploadMbps: finalResults.uploadMbps,
+      })
+
+      addSession({
+        timestamp: Date.now(),
+        latencyMs: finalResults.latencyMs,
+        jitterMs: finalResults.jitterMs,
+        downloadMbps: finalResults.downloadMbps,
+        uploadMbps: finalResults.uploadMbps,
+        qualityScore: completedAnalysis.score,
+        qualityLabel: completedAnalysis.classification.label,
+        endpoint: finalResults.endpoint,
+      })
+    },
+    [addSession],
+  )
+
+  const speedTest = useSpeedTest({ onComplete: handleSpeedTestComplete })
+  const dns = useDnsLookup()
+  const websiteChecker = useWebsiteChecker()
+  const liveMonitor = useNetworkMonitor()
   const { connection, refreshConnection } = useConnectionInfo()
   const [deviceInfo, setDeviceInfo] = useState(() => getDeviceSnapshot())
 
@@ -222,6 +264,29 @@ function App() {
 
   const isRefreshingAny = isNetworkLoading || latency.isTesting
   const networkItems = buildNetworkItems(networkInfo, connection, latency, isOnline)
+
+  const hasSpeedTestLatency = typeof speedTest.results.latencyMs === 'number'
+  const effectiveLatencyMs = hasSpeedTestLatency
+    ? speedTest.results.latencyMs
+    : latency.result?.latencyMs ?? null
+  const latencySource = hasSpeedTestLatency
+    ? 'speedtest'
+    : typeof latency.result?.latencyMs === 'number'
+      ? 'probe'
+      : null
+
+  const qualityAnalysis = analyzeNetworkQuality({
+    isOnline,
+    latencyMs: effectiveLatencyMs,
+    latencySource,
+    jitterMs: speedTest.results.jitterMs,
+    latencySamples: speedTest.results.latencySamples,
+    downloadMbps: speedTest.results.downloadMbps,
+    uploadMbps: speedTest.results.uploadMbps,
+    hasNetworkError: Boolean(error),
+    hasLatencyError: latency.status === 'error' && isOnline,
+    hasSpeedTestError: speedTest.phase === 'error' && isOnline,
+  })
 
   return (
     <div className="app-shell">
@@ -286,6 +351,21 @@ function App() {
         />
 
         <SpeedTestSection speedTest={speedTest} />
+
+        <QualityAnalyzerSection
+          analysis={qualityAnalysis}
+          isOnline={isOnline}
+          isSpeedTestRunning={speedTest.isRunning}
+          onRunSpeedTest={speedTest.startTest}
+        />
+
+        <HistoryAnalyticsSection history={history} />
+
+        <DnsLookupSection dns={dns} />
+
+        <WebsiteCheckerSection checker={websiteChecker} />
+
+        <LiveMonitorSection monitor={liveMonitor} />
 
         <ConnectionDetails connection={connection} />
 
