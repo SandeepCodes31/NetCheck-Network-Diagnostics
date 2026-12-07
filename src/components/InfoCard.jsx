@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { CheckIcon, CopyIcon, RefreshIcon } from './Icons'
+import CopyButton from './CopyButton'
+import { RefreshIcon } from './Icons'
 import SkeletonText from './SkeletonText'
 
 function InfoCard({
@@ -15,32 +15,8 @@ function InfoCard({
   action,
   fallbackValue = 'Unavailable',
 }) {
-  const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    if (!copied) return undefined
-    const timer = window.setTimeout(() => setCopied(false), 1800)
-    return () => window.clearTimeout(timer)
-  }, [copied])
-
   const hasValue = value !== undefined && value !== null && value !== ''
   const displayValue = hasValue ? value : fallbackValue
-  const canCopy =
-    copyable &&
-    !isLoading &&
-    hasValue &&
-    typeof navigator !== 'undefined' &&
-    typeof navigator.clipboard?.writeText === 'function'
-
-  async function handleCopy() {
-    if (!canCopy) return
-    try {
-      await navigator.clipboard.writeText(String(value))
-      setCopied(true)
-    } catch {
-      setCopied(false)
-    }
-  }
 
   return (
     <article className="info-card" aria-busy={isLoading}>
@@ -65,17 +41,8 @@ function InfoCard({
           </p>
         )}
 
-        {canCopy ? (
-          <button
-            type="button"
-            className="copy-btn"
-            data-copied={copied}
-            onClick={handleCopy}
-            aria-label={copied ? `${label} copied` : `Copy ${label}`}
-          >
-            {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-            <span>{copied ? 'Copied' : 'Copy'}</span>
-          </button>
+        {copyable && !isLoading && hasValue ? (
+          <CopyButton value={value} label={label} />
         ) : null}
       </div>
 

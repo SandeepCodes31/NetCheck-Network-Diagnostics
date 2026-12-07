@@ -1,3 +1,5 @@
+import { createRequestSignal, getNow } from '../utils/requestSignal.js'
+
 const LATENCY_TIMEOUT_MS = 8000
 
 const LATENCY_ENDPOINTS = [
@@ -11,13 +13,6 @@ const LATENCY_ENDPOINTS = [
   },
 ]
 
-function getNow() {
-  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
-    return performance.now()
-  }
-  return Date.now()
-}
-
 export function classifyLatency(latencyMs) {
   if (latencyMs < 100) {
     return { category: 'Low', tone: 'ok' }
@@ -28,43 +23,11 @@ export function classifyLatency(latencyMs) {
   return { category: 'High', tone: 'warn' }
 }
 
-function createRequestSignal(externalSignal, timeoutMs) {
-  const controller = new AbortController()
-  let timedOut = false
-
-  const timeoutId = setTimeout(() => {
-    timedOut = true
-    controller.abort(new DOMException('Latency request timed out', 'TimeoutError'))
-  }, timeoutMs)
-
-  function handleExternalAbort() {
-    controller.abort(externalSignal?.reason)
-  }
-
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      controller.abort(externalSignal.reason)
-    } else {
-      externalSignal.addEventListener('abort', handleExternalAbort, { once: true })
-    }
-  }
-
-  return {
-    signal: controller.signal,
-    didTimeOut: () => timedOut,
-    cleanup() {
-      clearTimeout(timeoutId)
-      if (externalSignal) {
-        externalSignal.removeEventListener('abort', handleExternalAbort)
-      }
-    },
-  }
-}
-
 async function probeEndpoint(url, externalSignal, timeoutMs) {
   const { signal, didTimeOut, cleanup } = createRequestSignal(
     externalSignal,
     timeoutMs,
+    'Latency request timed out',
   )
   const hostname = new URL(url).hostname
   const startTime = getNow()

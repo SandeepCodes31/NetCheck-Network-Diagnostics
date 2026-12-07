@@ -3,6 +3,7 @@ import {
   DNS_STATUS_LABELS,
   parseDnsAnswer,
 } from '../utils/dnsUtils.js'
+import { createRequestSignal, getNow } from '../utils/requestSignal.js'
 
 const DNS_TIMEOUT_MS = 8000
 
@@ -21,44 +22,12 @@ const DOH_PROVIDERS = [
   },
 ]
 
-function createRequestSignal(externalSignal, timeoutMs) {
-  const controller = new AbortController()
-  let timedOut = false
-
-  const timeoutId = setTimeout(() => {
-    timedOut = true
-    controller.abort(new DOMException('DNS lookup timed out', 'TimeoutError'))
-  }, timeoutMs)
-
-  function handleExternalAbort() {
-    controller.abort(externalSignal?.reason)
-  }
-
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      controller.abort(externalSignal.reason)
-    } else {
-      externalSignal.addEventListener('abort', handleExternalAbort, { once: true })
-    }
-  }
-
-  return {
-    signal: controller.signal,
-    didTimeOut: () => timedOut,
-    cleanup() {
-      clearTimeout(timeoutId)
-      if (externalSignal) {
-        externalSignal.removeEventListener('abort', handleExternalAbort)
-      }
-    },
-  }
-}
-
 async function queryProvider(provider, domain, recordType, externalSignal, timeoutMs) {
   const url = provider.buildUrl(domain, recordType)
   const { signal, didTimeOut, cleanup } = createRequestSignal(
     externalSignal,
     timeoutMs,
+    'DNS lookup timed out',
   )
   const hostname = new URL(url).hostname
 
@@ -93,6 +62,8 @@ async function queryProvider(provider, domain, recordType, externalSignal, timeo
       requestedType: recordType,
       statusCode: payload.Status,
       statusText: DNS_STATUS_LABELS[payload.Status] || `Code ${payload.Status}`,
+      dnssecValidated: Boolean(payload.AD),
+      recursionAvailable: Boolean(payload.RA),
       records,
       provider: provider.name,
     }
@@ -196,5 +167,114 @@ export async function lookupAllDnsRecords(
     records: allRecords,
     provider: [...providersUsed].join(' / '),
     partialErrors: failedTypes,
+  }
+}
+
+/**
+ * Probes supported public DoH resolvers independently to measure availability,
+ * response latency, and DNSSEC validation flags over HTTPS.
+ */
+export async function probeDohResolvers({
+  testDomain = 'example.com',
+  recordType = 'A',
+  signal,
+  timeoutMs = DNS_TIMEOUT_MS,
+} = {}) {
+  if (signal?.aborted) {
+    throw new DOMException('DNS resolver check aborted', 'AbortError')
+  }
+
+  const settled = await Promise.allSettled(
+    DOH_PROVIDERS.map(async (provider, index) => {
+      const endpointHost = new URL(provider.buildUrl(testDomain, recordType)).hostname
+      const startedAt = getNow()
+      try {
+        const res = await queryProvider(
+          provider,
+          testDomain,
+          recordType,
+          signal,
+          timeoutMs,
+        )
+        const latencyMs = Math.max(1, Math.round(getNow() - startedAt))
+        const sampleAnswers = res.records
+          .map((record) => record.value)
+          .filter(Boolean)
+          .slice(0, 2)
+
+        return {
+          id: `doh-${index}-${endpointHost}`,
+          provider: provider.name,
+          endpointHost,
+          protocol: 'DNS-over-HTTPS (DoH)',
+          status: 'Reachable',
+          tone: 'ok',
+          latencyMs,
+          statusText: res.statusText,
+          dnssecValidated: res.dnssecValidated,
+          recursionAvailable: res.recursionAvailable,
+          resolvedSample: sampleAnswers.length > 0 ? sampleAnswers.join(', ') : null,
+          testedDomain: testDomain,
+          error: null,
+        }
+      } catch (err) {
+        if (signal?.aborted) {
+          throw err
+        }
+        const message = err?.message || `Failed to reach ${endpointHost}`
+        const timedOut = /timed out/i.test(message)
+        return {
+          id: `doh-${index}-${endpointHost}`,
+          provider: provider.name,
+          endpointHost,
+          protocol: 'DNS-over-HTTPS (DoH)',
+          status: timedOut ? 'Timed Out' : 'Unreachable',
+          tone: timedOut ? 'warn' : 'err',
+          latencyMs: null,
+          statusText: 'ERROR',
+          dnssecValidated: null,
+          recursionAvailable: null,
+          resolvedSample: null,
+          testedDomain: testDomain,
+          error: message,
+        }
+      }
+    }),
+  )
+
+  if (signal?.aborted) {
+    throw new DOMException('DNS resolver check aborted', 'AbortError')
+  }
+
+  const resolvers = settled.map((item) =>
+    item.status === 'fulfilled'
+      ? item.value
+      : {
+          id: 'doh-unknown',
+          provider: 'DoH Resolver',
+          endpointHost: 'Unknown',
+          protocol: 'DNS-over-HTTPS (DoH)',
+          status: 'Unreachable',
+          tone: 'err',
+          latencyMs: null,
+          statusText: 'ERROR',
+          dnssecValidated: null,
+          recursionAvailable: null,
+          resolvedSample: null,
+          testedDomain: testDomain,
+          error: item.reason?.message || 'Resolver check failed',
+        },
+  )
+
+  return {
+    testedDomain: testDomain,
+    recordType,
+    testedAt: new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }),
+    resolvers,
+    reachableCount: resolvers.filter((item) => item.status === 'Reachable').length,
   }
 }

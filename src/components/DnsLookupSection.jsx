@@ -1,46 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { DNS_RECORD_TYPES, formatTtl } from '../utils/dnsUtils'
+import CopyButton from './CopyButton'
 import { AlertIcon, CheckIcon, CopyIcon, GlobeIcon, RefreshIcon } from './Icons'
 import SkeletonText from './SkeletonText'
-
-function RecordCopyButton({ value, label }) {
-  const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    if (!copied) return undefined
-    const timer = setTimeout(() => setCopied(false), 1800)
-    return () => clearTimeout(timer)
-  }, [copied])
-
-  const canCopy =
-    Boolean(value) &&
-    typeof navigator !== 'undefined' &&
-    typeof navigator.clipboard?.writeText === 'function'
-
-  if (!canCopy) return null
-
-  async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(value)
-      setCopied(true)
-    } catch {
-      setCopied(false)
-    }
-  }
-
-  return (
-    <button
-      type="button"
-      className="copy-btn"
-      data-copied={copied}
-      onClick={handleCopy}
-      aria-label={copied ? `${label} copied` : `Copy ${label}`}
-    >
-      {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-      <span>{copied ? 'Copied' : 'Copy'}</span>
-    </button>
-  )
-}
 
 function DnsLookupSection({ dns }) {
   const {
@@ -316,7 +278,7 @@ function DnsLookupSection({ dns }) {
                           {record.priority !== null ? record.priority : '—'}
                         </td>
                         <td>
-                          <RecordCopyButton
+                          <CopyButton
                             value={record.value}
                             label={`${record.type} record value`}
                           />

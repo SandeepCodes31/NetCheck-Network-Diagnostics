@@ -1,16 +1,11 @@
+import { createRequestSignal, getNow } from '../utils/requestSignal.js'
+
 const SPEED_ENDPOINT_BASE = 'https://speed.cloudflare.com'
 const DEFAULT_REQUEST_TIMEOUT_MS = 15000
 const LATENCY_PROBE_COUNT = 6
 const DOWNLOAD_STAGES = [500_000, 2_000_000, 5_000_000]
 const UPLOAD_STAGES = [262_144, 1_048_576, 2_097_152]
 const SLOW_STAGE_THRESHOLD_MS = 4000
-
-function getNow() {
-  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
-    return performance.now()
-  }
-  return Date.now()
-}
 
 function createNonce() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
@@ -43,43 +38,11 @@ export function calculateJitter(samples) {
   return Math.round((totalDiff / (samples.length - 1)) * 10) / 10
 }
 
-function createRequestSignal(externalSignal, timeoutMs) {
-  const controller = new AbortController()
-  let timedOut = false
-
-  const timeoutId = setTimeout(() => {
-    timedOut = true
-    controller.abort(new DOMException('Speed test request timed out', 'TimeoutError'))
-  }, timeoutMs)
-
-  function handleExternalAbort() {
-    controller.abort(externalSignal?.reason)
-  }
-
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      controller.abort(externalSignal.reason)
-    } else {
-      externalSignal.addEventListener('abort', handleExternalAbort, { once: true })
-    }
-  }
-
-  return {
-    signal: controller.signal,
-    didTimeOut: () => timedOut,
-    cleanup() {
-      clearTimeout(timeoutId)
-      if (externalSignal) {
-        externalSignal.removeEventListener('abort', handleExternalAbort)
-      }
-    },
-  }
-}
-
 async function fetchWithTiming(url, options, externalSignal, timeoutMs) {
   const { signal, didTimeOut, cleanup } = createRequestSignal(
     externalSignal,
     timeoutMs,
+    'Speed test request timed out',
   )
 
   try {

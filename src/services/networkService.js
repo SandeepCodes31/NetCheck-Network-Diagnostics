@@ -1,3 +1,5 @@
+import { createRequestSignal } from '../utils/requestSignal.js'
+
 const REQUEST_TIMEOUT_MS = 8000
 
 const regionNames =
@@ -48,43 +50,11 @@ function formatProviderError(error, hostname, timedOut) {
   return error?.message || `Failed to query ${hostname}`
 }
 
-function createRequestSignal(externalSignal, timeoutMs) {
-  const controller = new AbortController()
-  let timedOut = false
-
-  const timeoutId = setTimeout(() => {
-    timedOut = true
-    controller.abort(new DOMException('Request timed out', 'TimeoutError'))
-  }, timeoutMs)
-
-  function handleExternalAbort() {
-    controller.abort(externalSignal?.reason)
-  }
-
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      controller.abort(externalSignal.reason)
-    } else {
-      externalSignal.addEventListener('abort', handleExternalAbort, { once: true })
-    }
-  }
-
-  return {
-    signal: controller.signal,
-    didTimeOut: () => timedOut,
-    cleanup() {
-      clearTimeout(timeoutId)
-      if (externalSignal) {
-        externalSignal.removeEventListener('abort', handleExternalAbort)
-      }
-    },
-  }
-}
-
 async function fetchJson(url, externalSignal, timeoutMs) {
   const { signal, didTimeOut, cleanup } = createRequestSignal(
     externalSignal,
     timeoutMs,
+    'Request timed out',
   )
   const hostname = new URL(url).hostname
 
@@ -113,6 +83,35 @@ async function fetchJson(url, externalSignal, timeoutMs) {
   }
 }
 
+function parseCoordinates(rawLat, rawLon) {
+  const lat = typeof rawLat === 'number' ? rawLat : Number.parseFloat(rawLat)
+  const lon = typeof rawLon === 'number' ? rawLon : Number.parseFloat(rawLon)
+
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    lat < -90 ||
+    lat > 90 ||
+    lon < -180 ||
+    lon > 180
+  ) {
+    return { latitude: null, longitude: null }
+  }
+
+  return {
+    latitude: Math.round(lat * 10000) / 10000,
+    longitude: Math.round(lon * 10000) / 10000,
+  }
+}
+
+function parseLocString(loc) {
+  if (typeof loc !== 'string' || !loc.includes(',')) {
+    return { latitude: null, longitude: null }
+  }
+  const [rawLat, rawLon] = loc.split(',')
+  return parseCoordinates(rawLat, rawLon)
+}
+
 function normalizeIpInfoResponse(data) {
   if (!data || typeof data.ip !== 'string' || !data.ip) {
     throw new Error('Invalid response payload from ipinfo.io')
@@ -120,6 +119,7 @@ function normalizeIpInfoResponse(data) {
 
   const { asn, isp } = splitAsnAndOrg(data.org)
   const countryCode = data.country || null
+  const { latitude, longitude } = parseLocString(data.loc)
 
   return {
     ip: data.ip,
@@ -128,6 +128,9 @@ function normalizeIpInfoResponse(data) {
     region: data.region || null,
     country: resolveCountryName(countryCode, null),
     countryCode,
+    postal: data.postal || null,
+    latitude,
+    longitude,
     isp,
     asn,
     timezone: data.timezone || null,
@@ -144,6 +147,7 @@ function normalizeIpApiResponse(data) {
   }
 
   const countryCode = data.country_code || data.country || null
+  const { latitude, longitude } = parseCoordinates(data.latitude, data.longitude)
 
   return {
     ip: data.ip,
@@ -152,10 +156,38 @@ function normalizeIpApiResponse(data) {
     region: data.region || null,
     country: resolveCountryName(countryCode, data.country_name),
     countryCode,
+    postal: data.postal || null,
+    latitude,
+    longitude,
     isp: data.org || null,
     asn: data.asn || null,
     timezone: data.timezone || null,
     source: 'ipapi.co',
+  }
+}
+
+function normalizeGeoJsResponse(data) {
+  if (!data || typeof data.ip !== 'string' || !data.ip) {
+    throw new Error('Invalid response payload from get.geojs.io')
+  }
+
+  const countryCode = data.country_code || null
+  const { latitude, longitude } = parseCoordinates(data.latitude, data.longitude)
+
+  return {
+    ip: data.ip,
+    ipVersion: detectIpVersion(data.ip),
+    city: data.city || null,
+    region: data.region || null,
+    country: resolveCountryName(countryCode, data.country),
+    countryCode,
+    postal: null,
+    latitude,
+    longitude,
+    isp: data.organization_name || data.organization || null,
+    asn: data.asn ? `AS${data.asn}` : null,
+    timezone: data.timezone || null,
+    source: 'get.geojs.io',
   }
 }
 
@@ -171,6 +203,9 @@ function normalizeIpifyResponse(data) {
     region: null,
     country: null,
     countryCode: null,
+    postal: null,
+    latitude: null,
+    longitude: null,
     isp: null,
     asn: null,
     timezone: null,
@@ -188,6 +223,11 @@ const PROVIDERS = [
     name: 'ipapi.co',
     url: 'https://ipapi.co/json/',
     normalize: normalizeIpApiResponse,
+  },
+  {
+    name: 'get.geojs.io',
+    url: 'https://get.geojs.io/v1/ip/geo.json',
+    normalize: normalizeGeoJsResponse,
   },
   {
     name: 'api.ipify.org',

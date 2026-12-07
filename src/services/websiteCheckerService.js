@@ -1,11 +1,6 @@
-const DEFAULT_CHECK_TIMEOUT_MS = 8000
+import { createRequestSignal, getNow } from '../utils/requestSignal.js'
 
-function getNow() {
-  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
-    return performance.now()
-  }
-  return Date.now()
-}
+const DEFAULT_CHECK_TIMEOUT_MS = 8000
 
 function formatTimestamp(date) {
   return date.toLocaleTimeString([], {
@@ -15,43 +10,11 @@ function formatTimestamp(date) {
   })
 }
 
-function createRequestSignal(externalSignal, timeoutMs) {
-  const controller = new AbortController()
-  let timedOut = false
-
-  const timeoutId = setTimeout(() => {
-    timedOut = true
-    controller.abort(new DOMException('Website check timed out', 'TimeoutError'))
-  }, timeoutMs)
-
-  function handleExternalAbort() {
-    controller.abort(externalSignal?.reason)
-  }
-
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      controller.abort(externalSignal.reason)
-    } else {
-      externalSignal.addEventListener('abort', handleExternalAbort, { once: true })
-    }
-  }
-
-  return {
-    signal: controller.signal,
-    didTimeOut: () => timedOut,
-    cleanup() {
-      clearTimeout(timeoutId)
-      if (externalSignal) {
-        externalSignal.removeEventListener('abort', handleExternalAbort)
-      }
-    },
-  }
-}
-
 async function runSingleFetch(url, mode, externalSignal, timeoutMs) {
   const { signal, didTimeOut, cleanup } = createRequestSignal(
     externalSignal,
     timeoutMs,
+    'Website check timed out',
   )
   const start = getNow()
 
