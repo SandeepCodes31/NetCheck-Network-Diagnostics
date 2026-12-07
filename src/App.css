@@ -1894,6 +1894,112 @@
     overflow-wrap: anywhere;
   }
 
+  /* IP Geolocation Map */
+  .geo-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    padding: var(--space-lg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-surface);
+    box-shadow: var(--shadow-card);
+  }
+
+  .geo-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+  }
+
+  .geo-toolbar-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-inline-size: 0;
+  }
+
+  .geo-location-title {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .geo-location-sub {
+    font-size: 0.8125rem;
+    color: var(--color-text-muted);
+  }
+
+  .geo-layout {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: var(--space-md);
+    align-items: stretch;
+  }
+
+  .geo-map-frame {
+    position: relative;
+    isolation: isolate;
+    min-inline-size: 0;
+    min-block-size: 20rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface-elevated);
+    overflow: hidden;
+  }
+
+  .geo-map-canvas {
+    inline-size: 100%;
+    block-size: 100%;
+    min-block-size: 20rem;
+  }
+
+  .geo-map-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+    block-size: 100%;
+    min-block-size: 20rem;
+    padding: var(--space-lg);
+    text-align: center;
+  }
+
+  .geo-details-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: var(--space-sm);
+    align-content: start;
+  }
+
+  .geo-partial-note {
+    font-size: 0.8125rem;
+    color: var(--color-status-warn);
+  }
+
+  .geo-leaflet-marker-wrap {
+    background: transparent;
+    border: 0;
+  }
+
+  .geo-leaflet-pin {
+    display: block;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    border-radius: 50%;
+    border: 3px solid #ffffff;
+    background-color: #0284c7;
+    box-shadow: 0 0 0 3px rgb(56 189 248 / 0.45);
+  }
+
+  .geo-popup {
+    color: #0f172a;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+
   .device-item-wide {
     grid-column: 1 / -1;
   }
@@ -1911,6 +2017,205 @@
     font-size: 0.9375rem;
     font-weight: 500;
     overflow-wrap: anywhere;
+  }
+
+  /* Privacy & Network Information */
+  .privacy-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-lg);
+    padding: var(--space-lg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-surface);
+    box-shadow: var(--shadow-card);
+  }
+
+  .privacy-scope-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: var(--space-md);
+    border: 1px solid color-mix(in srgb, var(--color-blue) 28%, var(--color-border));
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface-elevated);
+  }
+
+  .privacy-scope-copy {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+    flex: 1 1 20rem;
+    min-inline-size: 0;
+  }
+
+  .privacy-scope-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+    color: var(--color-text);
+  }
+
+  .privacy-scope-heading {
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .privacy-scope-text {
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--color-text-muted);
+  }
+
+  .privacy-subsection {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+  }
+
+  .privacy-subsection-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
+  }
+
+  .privacy-subsection-title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .privacy-subsection-note {
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--color-text-muted);
+  }
+
+  .privacy-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr));
+    gap: var(--space-sm);
+  }
+
+  .privacy-two-col-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: var(--space-sm);
+  }
+
+  .privacy-subcard,
+  .privacy-boundary-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    min-inline-size: 0;
+    padding: var(--space-md);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface-elevated);
+  }
+
+  .privacy-subcard-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-xs);
+  }
+
+  .privacy-card-value {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+
+  .privacy-exposure-title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .privacy-explanation {
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .privacy-kv-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin-block-start: 0.125rem;
+  }
+
+  .privacy-kv-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    padding-block-end: 0.25rem;
+    border-block-end: 1px solid color-mix(in srgb, var(--color-border) 65%, transparent);
+    font-size: 0.8125rem;
+  }
+
+  .privacy-kv-row:last-child {
+    padding-block-end: 0;
+    border-block-end: 0;
+  }
+
+  .privacy-kv-row dt {
+    color: var(--color-text-muted);
+  }
+
+  .privacy-kv-row dd {
+    font-weight: 500;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+
+  .privacy-boundary-title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .privacy-boundary-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .privacy-boundary-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding-block-start: var(--space-xs);
+    border-block-start: 1px solid color-mix(in srgb, var(--color-border) 65%, transparent);
+  }
+
+  .privacy-boundary-item:first-child {
+    padding-block-start: 0;
+    border-block-start: 0;
+  }
+
+  .privacy-boundary-item-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    font-size: 0.875rem;
   }
 
   /* Loading Skeleton */

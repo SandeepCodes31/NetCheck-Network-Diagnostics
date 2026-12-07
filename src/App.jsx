@@ -3,9 +3,11 @@ import './App.css'
 import ConnectionDetails from './components/ConnectionDetails'
 import DeviceInformation from './components/DeviceInformation'
 import DnsLookupSection from './components/DnsLookupSection'
+import DownloadReportButton from './components/DownloadReportButton'
 import Footer from './components/Footer'
 import Header from './components/Header'
 import HistoryAnalyticsSection from './components/HistoryAnalyticsSection'
+import IpGeolocationMapSection from './components/IpGeolocationMapSection'
 import LiveMonitorSection from './components/LiveMonitorSection'
 import {
   ActivityIcon,
@@ -17,6 +19,7 @@ import {
   SignalIcon,
 } from './components/Icons'
 import NetworkGrid from './components/NetworkGrid'
+import PrivacyNetworkPanel from './components/PrivacyNetworkPanel'
 import QualityAnalyzerSection from './components/QualityAnalyzerSection'
 import RefreshButton from './components/RefreshButton'
 import SpeedTestSection from './components/SpeedTestSection'
@@ -28,8 +31,10 @@ import { useLatency } from './hooks/useLatency'
 import { useNetworkHistory } from './hooks/useNetworkHistory'
 import { useNetworkInfo } from './hooks/useNetworkInfo'
 import { useNetworkMonitor } from './hooks/useNetworkMonitor'
+import { usePrivacyDiagnostics } from './hooks/usePrivacyDiagnostics'
 import { useSpeedTest } from './hooks/useSpeedTest'
 import { useWebsiteChecker } from './hooks/useWebsiteChecker'
+import { downloadDiagnosticPdfReport } from './services/pdfReportService'
 import { getDeviceSnapshot } from './utils/browserInfo'
 import { analyzeNetworkQuality } from './utils/networkQualityAnalyzer'
 
@@ -229,6 +234,7 @@ function App() {
   const dns = useDnsLookup()
   const websiteChecker = useWebsiteChecker()
   const liveMonitor = useNetworkMonitor()
+  const privacy = usePrivacyDiagnostics()
   const { connection, refreshConnection } = useConnectionInfo()
   const [deviceInfo, setDeviceInfo] = useState(() => getDeviceSnapshot())
 
@@ -260,6 +266,7 @@ function App() {
     setDeviceInfo(getDeviceSnapshot())
     refreshNetwork()
     latency.runTest()
+    privacy.runResolverCheck()
   }
 
   const isRefreshingAny = isNetworkLoading || latency.isTesting
@@ -288,6 +295,20 @@ function App() {
     hasSpeedTestError: speedTest.phase === 'error' && isOnline,
   })
 
+  function handleDownloadReport() {
+    downloadDiagnosticPdfReport({
+      networkInfo,
+      isOnline,
+      networkError: error,
+      latency,
+      speedTest,
+      qualityAnalysis,
+      connection,
+      deviceInfo,
+      generatedAt: new Date(),
+    })
+  }
+
   return (
     <div className="app-shell">
       <a href="#main-content" className="skip-link visually-hidden">
@@ -300,6 +321,7 @@ function App() {
         theme={theme}
         onToggleTheme={handleToggleTheme}
       >
+        <DownloadReportButton onDownload={handleDownloadReport} />
         <RefreshButton isLoading={isRefreshingAny} onClick={handleRefreshAll} />
       </Header>
 
@@ -350,6 +372,14 @@ function App() {
           }
         />
 
+        <IpGeolocationMapSection
+          networkInfo={networkInfo}
+          isLoading={isNetworkLoading}
+          isOnline={isOnline}
+          error={error}
+          onRefresh={refreshNetwork}
+        />
+
         <SpeedTestSection speedTest={speedTest} />
 
         <QualityAnalyzerSection
@@ -366,6 +396,13 @@ function App() {
         <WebsiteCheckerSection checker={websiteChecker} />
 
         <LiveMonitorSection monitor={liveMonitor} />
+
+        <PrivacyNetworkPanel
+          networkInfo={networkInfo}
+          isNetworkLoading={isNetworkLoading}
+          isOnline={isOnline}
+          privacy={privacy}
+        />
 
         <ConnectionDetails connection={connection} />
 
