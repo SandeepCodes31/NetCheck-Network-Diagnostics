@@ -12,7 +12,7 @@ const INITIAL_RESULTS = {
   testedAt: null,
 }
 
-export function useSpeedTest() {
+export function useSpeedTest({ onComplete } = {}) {
   const isOnline = useOnlineStatus()
 
   const [phase, setPhase] = useState('idle')
@@ -22,6 +22,11 @@ export function useSpeedTest() {
 
   const activeControllerRef = useRef(null)
   const latestRunIdRef = useRef(0)
+  const onCompleteRef = useRef(onComplete)
+
+  useEffect(() => {
+    onCompleteRef.current = onComplete
+  }, [onComplete])
 
   const isRunning = phase === 'latency' || phase === 'download' || phase === 'upload'
 
@@ -95,6 +100,7 @@ export function useSpeedTest() {
         setPhase('complete')
         setProgress(100)
         setError(null)
+        onCompleteRef.current?.(finalResults)
       })
       .catch((err) => {
         if (activeControllerRef.current === controller) {
