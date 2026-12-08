@@ -7,6 +7,7 @@ export function useDnsLookup() {
   const isOnline = useOnlineStatus()
 
   const [domainInput, setDomainInput] = useState('')
+  const [providerId, setProviderId] = useState('auto')
   const [validationError, setValidationError] = useState(null)
   const [isLoading, setIsLoading] = useState(false)
   const [activeType, setActiveType] = useState(null)
@@ -56,9 +57,11 @@ export function useDnsLookup() {
           recordType === 'ALL'
             ? await lookupAllDnsRecords(validation.domain, {
                 signal: controller.signal,
+                providerId,
               })
             : await lookupDnsRecord(validation.domain, recordType, {
                 signal: controller.signal,
+                providerId,
               })
 
         if (
@@ -84,7 +87,7 @@ export function useDnsLookup() {
         return false
       }
     },
-    [domainInput],
+    [domainInput, providerId],
   )
 
   useEffect(() => {
@@ -98,6 +101,8 @@ export function useDnsLookup() {
   return {
     domainInput,
     updateDomainInput,
+    providerId,
+    setProviderId,
     validationError,
     isLoading,
     activeType,

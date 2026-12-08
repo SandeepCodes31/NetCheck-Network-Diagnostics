@@ -3,17 +3,16 @@ import {
   TESTED_PRIVACY_CAPABILITIES,
   WEB_REQUEST_EXPOSURES,
 } from '../utils/privacyInfo'
-import {
-  AlertIcon,
-  EyeIcon,
-  GlobeIcon,
-  LockIcon,
-  MapPinIcon,
-  RefreshIcon,
-  ServerIcon,
-  ShieldIcon,
-} from './Icons'
+import CopyButton from './CopyButton'
+import { AlertIcon, LockIcon, RefreshIcon } from './Icons'
+import InfoHint from './InfoHint'
 import SkeletonText from './SkeletonText'
+
+const SECURITY_SIGNAL_IDS = new Set([
+  'https-transport',
+  'secure-context',
+  'web-crypto',
+])
 
 function formatNetworkRegion(networkInfo) {
   if (!networkInfo) return null
@@ -25,130 +24,51 @@ function formatNetworkRegion(networkInfo) {
   return parts.length > 0 ? parts.join(', ') : null
 }
 
-function buildPublicNetworkCards(networkInfo, isOnline) {
-  const region = formatNetworkRegion(networkInfo)
-
-  return [
-    {
-      id: 'privacy-public-ip',
-      label: 'Public IP Address',
-      value: !isOnline ? 'Offline' : networkInfo?.ip || 'Unavailable',
-      badge: networkInfo?.ipVersion && networkInfo.ipVersion !== 'Unknown'
-        ? networkInfo.ipVersion
-        : 'WAN IP',
-      tone: !isOnline ? 'err' : networkInfo?.ip ? 'info' : 'neutral',
-      icon: <GlobeIcon size={15} />,
-      mono: true,
-      explanation:
-        'Visible to any server you connect to directly so network responses can be routed back to your device.',
-    },
-    {
-      id: 'privacy-org-isp',
-      label: 'Network Organization / ISP',
-      value: !isOnline ? 'Offline' : networkInfo?.isp || 'Unavailable',
-      badge: networkInfo?.source || 'HTTPS Lookup',
-      tone: networkInfo?.isp ? 'neutral' : 'warn',
-      icon: <ServerIcon size={15} />,
-      mono: false,
-      explanation:
-        'Publicly registered organization or Internet Service Provider operating the detected IP range.',
-    },
-    {
-      id: 'privacy-asn',
-      label: 'Autonomous System (ASN)',
-      value: !isOnline ? 'Offline' : networkInfo?.asn || 'Unavailable',
-      badge: networkInfo?.asn ? 'BGP Route' : 'Unavailable',
-      tone: networkInfo?.asn ? 'info' : 'neutral',
-      icon: <ShieldIcon size={15} />,
-      mono: true,
-      explanation:
-        'Global routing identifier linking your public IP prefix to its upstream carrier or hosting network.',
-    },
-    {
-      id: 'privacy-approx-region',
-      label: 'Approximate Network Location',
-      value: !isOnline ? 'Offline' : region || 'Unavailable',
-      badge: networkInfo?.countryCode || 'IP Geo',
-      tone: region ? 'neutral' : 'warn',
-      icon: <MapPinIcon size={15} />,
-      mono: false,
-      explanation:
-        'Coarse geographic area inferred from public IP registry databases — not exact device or GPS location.',
-    },
-  ]
-}
-
-function DnsResolverCard({ resolver }) {
-  const dnssecLabel =
-    resolver.dnssecValidated === null
-      ? 'Not checked'
-      : resolver.dnssecValidated
-        ? 'Validated (AD=1)'
-        : 'Not set (AD=0)'
-
+function IndicatorTable({ id, title, badgeText, items }) {
   return (
-    <article className="privacy-subcard">
-      <div className="privacy-subcard-header">
-        <div className="device-label">
-          <ServerIcon size={15} />
-          <span>{resolver.provider}</span>
-        </div>
-        <span className="card-badge" data-tone={resolver.tone}>
-          {resolver.status}
-        </span>
-      </div>
-
-      <dl className="privacy-kv-list">
-        <div className="privacy-kv-row">
-          <dt>Protocol</dt>
-          <dd className="mono">{resolver.protocol}</dd>
-        </div>
-        <div className="privacy-kv-row">
-          <dt>Response Time</dt>
-          <dd className="mono">
-            {typeof resolver.latencyMs === 'number'
-              ? `${resolver.latencyMs} ms`
-              : 'Unavailable'}
-          </dd>
-        </div>
-        <div className="privacy-kv-row">
-          <dt>DNSSEC Flag</dt>
-          <dd className="mono">{dnssecLabel}</dd>
-        </div>
-        <div className="privacy-kv-row">
-          <dt>Test Query ({resolver.testedDomain} A)</dt>
-          <dd className="mono">
-            {resolver.resolvedSample || resolver.error || resolver.statusText}
-          </dd>
-        </div>
-      </dl>
-    </article>
-  )
-}
-
-function BoundaryColumn({ title, badgeText, badgeTone, items, itemTone }) {
-  return (
-    <div className="privacy-boundary-card">
-      <div className="privacy-subcard-header">
-        <h4 className="privacy-boundary-title">{title}</h4>
-        <span className="card-badge" data-tone={badgeTone}>
+    <section className="panel-card panel-card-flush" aria-labelledby={id}>
+      <div className="panel-section-bar">
+        <h3 id={id} className="panel-card-title">
+          {title}
+        </h3>
+        <span className="status-pill" data-tone="neutral">
           {badgeText}
         </span>
       </div>
-      <ul className="privacy-boundary-list">
-        {items.map((item) => (
-          <li key={item.id} className="privacy-boundary-item">
-            <div className="privacy-boundary-item-head">
-              <strong>{item.label}</strong>
-              <span className="card-badge" data-tone={itemTone}>
-                {item.badge}
-              </span>
-            </div>
-            <p className="privacy-explanation">{item.detail}</p>
-          </li>
-        ))}
-      </ul>
-    </div>
+
+      <div tabIndex={0} role="region" aria-labelledby={id} className="table-scroll">
+        <table className="data-table">
+          <caption className="visually-hidden">{title}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Signal</th>
+              <th scope="col">Value</th>
+              <th scope="col">Status</th>
+              <th scope="col">Explanation</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={item.id}>
+                <th scope="row">{item.label}</th>
+                <td className="mono">{item.value}</td>
+                <td>
+                  <span className="status-pill" data-tone={item.tone}>
+                    {item.badge}
+                  </span>
+                </td>
+                <td>
+                  <details className="inline-disclosure">
+                    <summary>What this means</summary>
+                    <p className="disclosure-copy">{item.explanation}</p>
+                  </details>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   )
 }
 
@@ -166,248 +86,348 @@ function PrivacyNetworkPanel({
     runResolverCheck,
   } = privacy
 
-  const publicNetworkCards = buildPublicNetworkCards(networkInfo, isOnline)
+  const region = formatNetworkRegion(networkInfo)
   const resolvers = dnsProbe?.resolvers ?? []
 
-  return (
-    <section className="section-block" aria-labelledby="privacy-panel-heading">
-      <div className="section-header">
-        <h2 id="privacy-panel-heading" className="section-title">
-          Privacy &amp; Network Information
-        </h2>
-        <span className="section-note">
-          Tested HTTPS/DoH telemetry &amp; browser access limits
-        </span>
-      </div>
+  const securitySignals = browserPrivacy.indicators.filter((item) =>
+    SECURITY_SIGNAL_IDS.has(item.id),
+  )
+  const privacyPreferences = browserPrivacy.indicators.filter(
+    (item) => !SECURITY_SIGNAL_IDS.has(item.id),
+  )
 
-      <div className="privacy-panel">
-        <div className="privacy-scope-banner">
-          <div className="privacy-scope-copy">
-            <div className="privacy-scope-title-row">
+  const publicNetworkRows = [
+    {
+      label: 'Public IP Address',
+      value: !isOnline ? 'Offline' : networkInfo?.ip || 'Unavailable',
+      source: 'Tested via HTTPS',
+      mono: true,
+      copyValue: isOnline ? networkInfo?.ip : null,
+      note: 'Exposed directly to any destination server to route responses back to you.',
+    },
+    {
+      label: 'IP Protocol Version',
+      value: !isOnline ? 'Offline' : networkInfo?.ipVersion || 'Unavailable',
+      source: 'Tested via HTTPS',
+      mono: true,
+      note: 'Indicates whether your outbound request resolved over IPv4 or IPv6.',
+    },
+    {
+      label: 'Network Organization / ISP',
+      value: !isOnline ? 'Offline' : networkInfo?.isp || 'Unavailable',
+      source: networkInfo?.source || 'Tested via HTTPS',
+      mono: false,
+      note: 'Publicly registered ISP or Autonomous System operator for this address block.',
+    },
+    {
+      label: 'Autonomous System (ASN)',
+      value: !isOnline ? 'Offline' : networkInfo?.asn || 'Unavailable',
+      source: 'Tested via HTTPS',
+      mono: true,
+      note: 'Global BGP routing number linking your IP block to its network carrier.',
+    },
+    {
+      label: 'Approximate IP Region',
+      value: !isOnline ? 'Offline' : region || 'Unavailable',
+      source: 'Tested via HTTPS',
+      mono: false,
+      note: 'Coarse IP allocation region — reflects ISP routing, not device GPS location.',
+    },
+  ]
+
+  return (
+    <div className="view-stack">
+      {/* Scope disclaimer banner */}
+      <div className="panel-card">
+        <div className="toolbar-row">
+          <div className="toolbar-copy">
+            <div className="toolbar-title-line">
               <LockIcon size={16} />
-              <p className="privacy-scope-heading">
-                Informational Privacy &amp; Exposure Summary
-              </p>
-              <span className="card-badge" data-tone="info">
+              <h2 id="privacy-panel-heading" className="panel-heading">
+                Privacy &amp; Network Exposure Analysis
+              </h2>
+              <span className="status-pill" data-tone="info">
                 Informational Scope
               </span>
             </div>
-            <p className="privacy-scope-text">
-              Shows live network details visible to external servers, supported
-              DNS-over-HTTPS (DoH) resolver checks, and browser security context.
-              NetCheck does not perform a full security audit, inspect OS network
-              settings, or detect every DNS or VPN leak.
+            <p className="panel-subtitle">
+              Shows live network details visible externally, supported DNS-over-HTTPS (DoH) resolver checks,
+              and browser security context. NetCheck does not perform a complete security audit, inspect OS network
+              interfaces, or detect every DNS or VPN leak.
             </p>
           </div>
 
-          <button
-            type="button"
-            className="btn"
-            onClick={runResolverCheck}
-            disabled={isTestingDns}
-          >
-            <RefreshIcon
-              size={15}
-              className={isTestingDns ? 'icon-spin' : ''}
-            />
-            <span>{isTestingDns ? 'Testing…' : 'Re-test DNS & Security'}</span>
-          </button>
-        </div>
-
-        {/* 1. Public IP & Organization */}
-        <div className="privacy-subsection">
-          <div className="privacy-subsection-header">
-            <h3 className="privacy-subsection-title">
-              Detected Public IP &amp; Network Organization
-            </h3>
-            <span className="card-badge" data-tone="info">
-              Tested via HTTPS
-            </span>
-          </div>
-
-          <div className="privacy-card-grid">
-            {publicNetworkCards.map((card) => (
-              <article key={card.id} className="privacy-subcard">
-                <div className="privacy-subcard-header">
-                  <div className="device-label">
-                    {card.icon}
-                    <span>{card.label}</span>
-                  </div>
-                  <span className="card-badge" data-tone={card.tone}>
-                    {card.badge}
-                  </span>
-                </div>
-
-                <div className={`privacy-card-value ${card.mono ? 'mono' : ''}`.trim()}>
-                  {isNetworkLoading ? (
-                    <SkeletonText width="72%" height="1.25rem" />
-                  ) : (
-                    card.value
-                  )}
-                </div>
-
-                <p className="privacy-explanation">{card.explanation}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-
-        {/* 2. Supported DNS Resolver Test */}
-        <div className="privacy-subsection">
-          <div className="privacy-subsection-header">
-            <h3 className="privacy-subsection-title">
-              DNS Resolver Availability (Supported DoH Test)
-            </h3>
-            <span
-              className="card-badge"
-              data-tone={
-                isTestingDns
-                  ? 'info'
-                  : dnsError
-                    ? 'err'
-                    : dnsProbe?.reachableCount > 0
-                      ? 'ok'
-                      : 'warn'
-              }
+          <div className="toolbar-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={runResolverCheck}
+              disabled={isTestingDns}
             >
-              {isTestingDns
-                ? 'Testing DoH…'
-                : dnsError
-                  ? 'Unavailable'
-                  : `${dnsProbe?.reachableCount ?? 0}/${resolvers.length} Reachable`}
-            </span>
-          </div>
-
-          <p className="privacy-subsection-note">
-            Probes public DNS-over-HTTPS resolvers directly from your browser
-            using <code className="mono">example.com</code> (A record). This tests
-            encrypted DoH reachability and DNSSEC <code className="mono">AD</code>{' '}
-            flags — it does <strong>not</strong> identify your operating system or
-            ISP default DNS resolver.
-            {dnsProbe?.testedAt ? ` Last checked at ${dnsProbe.testedAt}.` : ''}
-          </p>
-
-          {isTestingDns && resolvers.length === 0 ? (
-            <div className="privacy-two-col-grid">
-              {[0, 1].map((idx) => (
-                <div key={idx} className="privacy-subcard">
-                  <SkeletonText width="58%" height="1rem" />
-                  <SkeletonText width="90%" height="1rem" />
-                  <SkeletonText width="74%" height="1rem" />
-                </div>
-              ))}
-            </div>
-          ) : dnsError && resolvers.length === 0 ? (
-            <div className="error-banner" role="alert">
-              <div className="error-banner-content">
-                <span className="error-banner-icon">
-                  <AlertIcon size={18} />
-                </span>
-                <div>
-                  <p className="error-banner-title">
-                    DNS resolver check unavailable
-                  </p>
-                  <p className="error-banner-message">{dnsError}</p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="privacy-two-col-grid">
-              {resolvers.map((resolver) => (
-                <DnsResolverCard key={resolver.id} resolver={resolver} />
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* 3. Browser Security & Privacy Indicators */}
-        <div className="privacy-subsection">
-          <div className="privacy-subsection-header">
-            <h3 className="privacy-subsection-title">
-              Browser Security &amp; Privacy Signals
-            </h3>
-            <span className="card-badge" data-tone="info">
-              Live Browser API
-            </span>
-          </div>
-
-          <div className="privacy-card-grid">
-            {browserPrivacy.indicators.map((indicator) => (
-              <article key={indicator.id} className="privacy-subcard">
-                <div className="privacy-subcard-header">
-                  <div className="device-label">
-                    <LockIcon size={14} />
-                    <span>{indicator.label}</span>
-                  </div>
-                  <span className="card-badge" data-tone={indicator.tone}>
-                    {indicator.badge}
-                  </span>
-                </div>
-
-                <p className="privacy-card-value mono">{indicator.value}</p>
-                <p className="privacy-explanation">{indicator.explanation}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-
-        {/* 4. What Normal Web Requests Expose */}
-        <div className="privacy-subsection">
-          <div className="privacy-subsection-header">
-            <h3 className="privacy-subsection-title">
-              What Any Normal Web Request Publicly Exposes
-            </h3>
-            <span className="card-badge" data-tone="neutral">
-              <EyeIcon size={12} />
-              <span>Standard Web Traffic</span>
-            </span>
-          </div>
-
-          <div className="privacy-two-col-grid">
-            {WEB_REQUEST_EXPOSURES.map((item) => (
-              <article key={item.id} className="privacy-subcard">
-                <div className="privacy-subcard-header">
-                  <span className="privacy-exposure-title">{item.title}</span>
-                  <span className="card-badge" data-tone="warn">
-                    {item.exposure}
-                  </span>
-                </div>
-                <p className="privacy-explanation">{item.description}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-
-        {/* 5. Tested vs Cannot Be Accessed */}
-        <div className="privacy-subsection">
-          <div className="privacy-subsection-header">
-            <h3 className="privacy-subsection-title">
-              Diagnostic Coverage: Tested Data vs. Browser Restrictions
-            </h3>
-            <span className="card-badge" data-tone="neutral">
-              Transparency
-            </span>
-          </div>
-
-          <div className="privacy-two-col-grid">
-            <BoundaryColumn
-              title="Actually Tested by NetCheck"
-              badgeText="Observable"
-              badgeTone="ok"
-              items={TESTED_PRIVACY_CAPABILITIES}
-              itemTone="info"
-            />
-            <BoundaryColumn
-              title="Cannot Be Accessed by the Browser"
-              badgeText="Sandboxed / Unavailable"
-              badgeTone="warn"
-              items={BROWSER_ACCESS_BOUNDARIES}
-              itemTone="neutral"
-            />
+              <RefreshIcon
+                size={15}
+                className={isTestingDns ? 'icon-spin' : ''}
+              />
+              <span>{isTestingDns ? 'Testing…' : 'Re-test DNS & Security'}</span>
+            </button>
           </div>
         </div>
       </div>
-    </section>
+
+      {/* Group A: Public Network Information */}
+      <section className="panel-card panel-card-flush" aria-labelledby="privacy-group-a">
+        <div className="panel-section-bar">
+          <h3 id="privacy-group-a" className="panel-card-title">
+            A. Public Network Information
+          </h3>
+          <span className="status-pill" data-tone="ok">
+            Actually Tested (HTTPS)
+          </span>
+        </div>
+
+        <div tabIndex={0} role="region" aria-labelledby="privacy-group-a" className="table-scroll">
+          <table className="data-table">
+            <caption className="visually-hidden">Public network information</caption>
+            <thead>
+              <tr>
+                <th scope="col">Attribute</th>
+                <th scope="col">Value</th>
+                <th scope="col">Method</th>
+                <th scope="col">Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {publicNetworkRows.map((row) => (
+                <tr key={row.label}>
+                  <th scope="row">{row.label}</th>
+                  <td>
+                    <div className="table-cell-inline">
+                      <span className={row.mono ? 'mono' : ''}>
+                        {isNetworkLoading ? (
+                          <SkeletonText width="9rem" height="1rem" />
+                        ) : (
+                          row.value
+                        )}
+                      </span>
+                      {row.copyValue && !isNetworkLoading ? (
+                        <CopyButton value={row.copyValue} label={row.label} />
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="mono text-muted">{row.source}</td>
+                  <td className="text-muted">{row.note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Group B: DNS Resolver Checks */}
+      <section className="panel-card panel-card-flush" aria-labelledby="privacy-group-b">
+        <div className="panel-section-bar">
+          <div className="th-with-hint">
+            <h3 id="privacy-group-b" className="panel-card-title">
+              B. DNS Resolver Checks (Supported DoH Test)
+            </h3>
+            <InfoHint
+              label="DoH Resolver Scope"
+              text="Queries cloudflare-dns.com and dns.google for example.com (A record). Tests DoH reachability and DNSSEC AD flags, not your OS or ISP default DNS server IP."
+            />
+          </div>
+          <span
+            className="status-pill"
+            data-tone={
+              isTestingDns
+                ? 'info'
+                : dnsError
+                  ? 'err'
+                  : dnsProbe?.reachableCount > 0
+                    ? 'ok'
+                    : 'warn'
+            }
+          >
+            {isTestingDns
+              ? 'Testing DoH…'
+              : dnsError
+                ? 'Unavailable'
+                : `${dnsProbe?.reachableCount ?? 0}/${resolvers.length} Reachable`}
+          </span>
+        </div>
+
+        {isTestingDns && resolvers.length === 0 ? (
+          <div className="panel-padded-state" role="status">
+            <SkeletonText width="100%" height="2.25rem" />
+            <SkeletonText width="90%" height="2.25rem" />
+          </div>
+        ) : dnsError && resolvers.length === 0 ? (
+          <div className="panel-padded-state">
+            <div className="alert-strip" data-tone="err" role="alert">
+              <div className="alert-strip-content">
+                <AlertIcon size={17} />
+                <div>
+                  <p className="alert-strip-title">DNS resolver check unavailable</p>
+                  <p className="alert-strip-text">{dnsError}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div tabIndex={0} role="region" aria-labelledby="privacy-group-b" className="table-scroll">
+            <table className="data-table">
+              <caption className="visually-hidden">Supported DNS-over-HTTPS resolver checks</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Resolver</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Protocol</th>
+                  <th scope="col">Response Time</th>
+                  <th scope="col">DNSSEC (AD)</th>
+                  <th scope="col">Sample Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                {resolvers.map((resolver) => (
+                  <tr key={resolver.id}>
+                    <th scope="row">{resolver.provider}</th>
+                    <td>
+                      <span className="status-pill" data-tone={resolver.tone}>
+                        {resolver.status}
+                      </span>
+                    </td>
+                    <td className="mono">{resolver.protocol}</td>
+                    <td className="mono">
+                      {typeof resolver.latencyMs === 'number'
+                        ? `${resolver.latencyMs} ms`
+                        : 'Unavailable'}
+                    </td>
+                    <td className="mono">
+                      {resolver.dnssecValidated === null
+                        ? 'Not checked'
+                        : resolver.dnssecValidated
+                          ? 'Validated (AD=1)'
+                          : 'Not set (AD=0)'}
+                    </td>
+                    <td className="mono cell-wrap">
+                      {resolver.resolvedSample || resolver.error || resolver.statusText}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <div className="panel-footnote">
+          <p className="note-disclaimer">
+            {dnsProbe?.testedAt ? `Last tested at ${dnsProbe.testedAt}. ` : ''}
+            Verifies encrypted DoH resolver reachability from this browser; does{' '}
+            <strong>not</strong> identify your operating system or ISP default DNS server.
+          </p>
+        </div>
+      </section>
+
+      {/* Group C & Group D */}
+      <div className="two-col-grid">
+        <IndicatorTable
+          id="privacy-group-c"
+          title="C. Browser Security Signals"
+          badgeText="Browser API"
+          items={securitySignals}
+        />
+        <IndicatorTable
+          id="privacy-group-d"
+          title="D. Privacy Preferences"
+          badgeText="Browser API"
+          items={privacyPreferences}
+        />
+      </div>
+
+      {/* Group E: Web Request Exposure */}
+      <section className="panel-card" aria-labelledby="privacy-group-e">
+        <div className="panel-card-header">
+          <div>
+            <h3 id="privacy-group-e" className="panel-card-title">
+              E. Information Exposed Through Normal Web Requests
+            </h3>
+            <p className="panel-card-caption">
+              Metadata transmitted automatically during standard browser HTTP/HTTPS navigation
+            </p>
+          </div>
+          <span className="status-pill" data-tone="neutral">
+            Standard HTTP Behavior
+          </span>
+        </div>
+
+        <div className="disclosure-stack">
+          {WEB_REQUEST_EXPOSURES.map((item) => (
+            <details key={item.id} className="disclosure-panel" open>
+              <summary className="disclosure-summary">
+                <span className="disclosure-title">{item.title}</span>
+                <span className="status-pill" data-tone="warn">
+                  {item.exposure}
+                </span>
+              </summary>
+              <p className="disclosure-body">{item.description}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      {/* Group F: Coverage & Browser Limitations */}
+      <section className="panel-card panel-card-flush" aria-labelledby="privacy-group-f">
+        <div className="panel-section-bar">
+          <div>
+            <h3 id="privacy-group-f" className="panel-card-title">
+              F. Diagnostic Coverage &amp; Browser Limitations
+            </h3>
+            <p className="panel-card-caption">
+              Distinguishes active browser tests from operating system information hidden by the browser sandbox
+            </p>
+          </div>
+          <span className="status-pill" data-tone="neutral">
+            Scope Boundaries
+          </span>
+        </div>
+
+        <div tabIndex={0} role="region" aria-labelledby="privacy-group-f" className="table-scroll">
+          <table className="data-table">
+            <caption className="visually-hidden">Diagnostic coverage and browser limitations</caption>
+            <thead>
+              <tr>
+                <th scope="col">Capability</th>
+                <th scope="col">Access Level</th>
+                <th scope="col">Explanation</th>
+              </tr>
+            </thead>
+            <tbody>
+              {TESTED_PRIVACY_CAPABILITIES.map((item) => (
+                <tr key={item.id}>
+                  <th scope="row">{item.label}</th>
+                  <td>
+                    <span className="status-pill" data-tone="ok">
+                      {item.badge}
+                    </span>
+                  </td>
+                  <td className="text-muted">{item.detail}</td>
+                </tr>
+              ))}
+              {BROWSER_ACCESS_BOUNDARIES.map((item) => (
+                <tr key={item.id}>
+                  <th scope="row">{item.label}</th>
+                  <td>
+                    <span className="status-pill" data-tone="warn">
+                      {item.badge}
+                    </span>
+                  </td>
+                  <td className="text-muted">{item.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   )
 }
 

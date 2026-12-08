@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { GlobeIcon, RefreshIcon, TrashIcon } from './Icons'
+import InfoHint from './InfoHint'
 
 function WebsiteCheckerSection({ checker }) {
   const {
@@ -29,35 +30,40 @@ function WebsiteCheckerSection({ checker }) {
     : 'website-url-hint'
 
   return (
-    <section className="section-block" aria-labelledby="website-checker-heading">
-      <div className="section-header">
-        <h2 id="website-checker-heading" className="section-title">
-          Website Connectivity Checker
-        </h2>
-        <span className="section-note">
-          {entries.length} URL{entries.length === 1 ? '' : 's'} checked
-        </span>
-      </div>
+    <div className="view-stack">
+      <section className="panel-card" aria-labelledby="website-checker-heading">
+        <div className="panel-card-header">
+          <div>
+            <h2 id="website-checker-heading" className="panel-heading">
+              Website Connectivity Checker
+            </h2>
+            <p className="panel-card-caption">
+              Validate HTTP/HTTPS reachability and response timing across multiple URLs
+            </p>
+          </div>
+          <span className="status-pill" data-tone="neutral">
+            {entries.length} URL{entries.length === 1 ? '' : 's'} checked
+          </span>
+        </div>
 
-      <div className="website-panel">
         <search>
           <form
-            className="dns-form"
+            className="workspace-form"
             onSubmit={handleSubmit}
             noValidate
             aria-labelledby="website-checker-heading"
           >
-            <div className="dns-field-group">
-              <label htmlFor="website-url-input" className="dns-label">
+            <div className="form-field">
+              <label htmlFor="website-url-input" className="form-label">
                 Website URL
               </label>
-              <div className="dns-input-row">
+              <div className="input-action-row">
                 <input
                   ref={inputRef}
                   id="website-url-input"
                   name="websiteUrl"
                   type="url"
-                  className="dns-input mono"
+                  className="text-input mono"
                   value={urlInput}
                   onChange={(e) => updateUrlInput(e.target.value)}
                   placeholder="e.g., https://api.github.com or example.com"
@@ -74,7 +80,7 @@ function WebsiteCheckerSection({ checker }) {
                   className="btn btn-primary"
                   disabled={!isOnline}
                 >
-                  <GlobeIcon size={16} />
+                  <GlobeIcon size={15} />
                   <span>Check Website</span>
                 </button>
 
@@ -90,28 +96,42 @@ function WebsiteCheckerSection({ checker }) {
                 ) : null}
               </div>
 
-              <p id="website-url-hint" className="dns-hint">
-                Add one or more URLs to check availability and response time
-                individually.
+              <p id="website-url-hint" className="form-hint">
+                Enter an HTTP or HTTPS URL to check server reachability and round-trip latency from your browser.
               </p>
 
               {validationError ? (
-                <p id="website-url-error" className="dns-validation-error" role="alert">
+                <p id="website-url-error" className="form-error" role="alert">
                   {validationError}
                 </p>
               ) : null}
             </div>
           </form>
         </search>
+      </section>
+
+      <section className="panel-card panel-card-flush" aria-labelledby="website-results-heading">
+        <div className="panel-section-bar">
+          <div className="th-with-hint">
+            <h3 id="website-results-heading" className="panel-card-title">
+              Endpoint Check Results
+            </h3>
+            <InfoHint
+              label="CORS Restrictions"
+              text="When target servers do not return Access-Control-Allow-Origin headers, browsers hide HTTP status codes while confirming server reachability via no-cors."
+            />
+          </div>
+          <span className="panel-card-caption">
+            Distinguishes readable HTTP status, CORS restrictions, timeouts, and failures
+          </span>
+        </div>
 
         {entries.length === 0 ? (
-          <div className="history-empty">
-            <p className="history-empty-title">No websites checked yet</p>
-            <p className="history-empty-body">
-              Enter a website URL above (such as{' '}
-              <span className="mono">https://api.github.com</span> or{' '}
-              <span className="mono">example.com</span>) to test HTTP
-              reachability and response time from your browser.
+          <div className="empty-state-box">
+            <p className="empty-state-title">No websites checked yet</p>
+            <p className="empty-state-body">
+              Enter a URL above (for example <span className="mono">https://api.github.com</span> or{' '}
+              <span className="mono">example.com</span>) to test response status and latency.
             </p>
           </div>
         ) : (
@@ -119,9 +139,9 @@ function WebsiteCheckerSection({ checker }) {
             tabIndex={0}
             role="region"
             aria-labelledby="website-table-caption"
-            className="website-table-wrapper"
+            className="table-scroll"
           >
-            <table className="website-table">
+            <table className="data-table">
               <caption id="website-table-caption" className="visually-hidden">
                 Website connectivity check results
               </caption>
@@ -131,27 +151,27 @@ function WebsiteCheckerSection({ checker }) {
                   <th scope="col">Result</th>
                   <th scope="col">HTTP Status</th>
                   <th scope="col">Response Time</th>
-                  <th scope="col">Checked</th>
+                  <th scope="col">Last Checked</th>
                   <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {entries.map((entry) => (
                   <tr key={entry.url}>
-                    <th scope="row" className="website-url-cell">
-                      <span className="website-url-text mono">{entry.url}</span>
-                      <span className="website-row-note">{entry.note}</span>
+                    <th scope="row" className="cell-wrap">
+                      <div className="url-cell-stack">
+                        <span className="mono">{entry.url}</span>
+                        <span className="row-subnote">{entry.note}</span>
+                      </div>
                     </th>
                     <td>
-                      <span className="website-result-pill">
+                      <span className="status-pill" data-tone={entry.tone}>
                         <span
-                          className="website-status-dot"
+                          className="status-dot-inline"
                           data-tone={entry.tone}
                           aria-hidden="true"
                         />
-                        <span className="card-badge" data-tone={entry.tone}>
-                          {entry.resultLabel}
-                        </span>
+                        <span>{entry.resultLabel}</span>
                       </span>
                     </td>
                     <td className="mono">{entry.statusLabel}</td>
@@ -162,7 +182,7 @@ function WebsiteCheckerSection({ checker }) {
                     </td>
                     <td className="mono">{entry.checkedAt}</td>
                     <td>
-                      <div className="website-row-actions">
+                      <div className="table-row-actions">
                         <button
                           type="button"
                           className="copy-btn"
@@ -172,14 +192,15 @@ function WebsiteCheckerSection({ checker }) {
                         >
                           <RefreshIcon
                             size={13}
-                            className={entry.isChecking ? 'spin-icon' : ''}
+                            className={entry.isChecking ? 'icon-spin' : ''}
                           />
                           <span>{entry.isChecking ? 'Checking' : 'Recheck'}</span>
                         </button>
                         <button
                           type="button"
-                          className="copy-btn history-delete-btn"
+                          className="copy-btn btn-subtle-danger"
                           onClick={() => removeEntry(entry.url)}
+                          disabled={entry.isChecking}
                           aria-label={`Remove ${entry.url}`}
                         >
                           <TrashIcon size={13} />
@@ -194,15 +215,15 @@ function WebsiteCheckerSection({ checker }) {
           </div>
         )}
 
-        <p className="speedtest-disclaimer">
-          Note: Browser checks distinguish CORS-readable HTTP responses from
-          CORS-restricted servers (opaque responses prove the server answered even
-          when status codes are hidden). A failed browser fetch can result from
-          CORS, mixed-content blocks, local DNS/firewalls, or privacy extensions
-          and does <strong>not</strong> prove a website is globally offline.
-        </p>
-      </div>
-    </section>
+        <div className="panel-footnote">
+          <p className="note-disclaimer">
+            Note: Browser checks distinguish CORS-readable responses from CORS-restricted servers
+            (opaque responses confirm the server answered even when HTTP status codes are hidden).
+            A failed fetch can be caused by CORS preflights, privacy blockers, or firewalls and does not prove a site is globally offline.
+          </p>
+        </div>
+      </section>
+    </div>
   )
 }
 

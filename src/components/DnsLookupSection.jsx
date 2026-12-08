@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
+import { DNS_PROVIDER_OPTIONS } from '../services/dnsService'
 import { DNS_RECORD_TYPES, formatTtl } from '../utils/dnsUtils'
 import CopyButton from './CopyButton'
 import { AlertIcon, CheckIcon, CopyIcon, GlobeIcon, RefreshIcon } from './Icons'
+import InfoHint from './InfoHint'
 import SkeletonText from './SkeletonText'
 
 function DnsLookupSection({ dns }) {
   const {
     domainInput,
     updateDomainInput,
+    providerId,
+    setProviderId,
     validationError,
     isLoading,
     activeType,
@@ -36,25 +40,8 @@ function DnsLookupSection({ dns }) {
 
   async function handleTypeLookup(type) {
     const ok = await runLookup(type)
-    if (!ok) {
-      // Focus input if validation rejected the domain
-      if (!domainInput.trim()) {
-        inputRef.current?.focus()
-      }
-    }
-  }
-
-  async function handleCopyAllRecords() {
-    if (!result?.records?.length || !navigator.clipboard?.writeText) return
-    const lines = result.records.map((r) => {
-      const prio = r.priority !== null ? ` (priority ${r.priority})` : ''
-      return `${r.type}\t${r.value}${prio}\tTTL ${formatTtl(r.ttl)}`
-    })
-    try {
-      await navigator.clipboard.writeText(lines.join('\n'))
-      setCopiedAll(true)
-    } catch {
-      setCopiedAll(false)
+    if (!ok && !domainInput.trim()) {
+      inputRef.current?.focus()
     }
   }
 
@@ -63,40 +50,68 @@ function DnsLookupSection({ dns }) {
     typeof navigator !== 'undefined' &&
     typeof navigator.clipboard?.writeText === 'function'
 
+  async function handleCopyAllRecords() {
+    if (!canCopyAll) return
+    const formatted = result.records
+      .map((rec) =>
+        [
+          rec.type,
+          rec.value,
+          `TTL=${formatTtl(rec.ttl)}`,
+          rec.priority !== null ? `Priority=${rec.priority}` : null,
+        ]
+          .filter(Boolean)
+          .join(' | '),
+      )
+      .join('\n')
+
+    try {
+      await navigator.clipboard.writeText(formatted)
+      setCopiedAll(true)
+    } catch {
+      setCopiedAll(false)
+    }
+  }
+
   const describedBy = validationError
     ? 'dns-domain-hint dns-domain-error'
     : 'dns-domain-hint'
 
   return (
-    <section className="section-block" aria-labelledby="dns-lookup-heading">
-      <div className="section-header">
-        <h2 id="dns-lookup-heading" className="section-title">
-          DNS Lookup &amp; Analyzer
-        </h2>
-        <span className="section-note">
-          DNS-over-HTTPS (Cloudflare / Google Public DNS)
-        </span>
-      </div>
+    <div className="view-stack">
+      <section className="panel-card" aria-labelledby="dns-lookup-heading">
+        <div className="panel-card-header">
+          <div>
+            <h2 id="dns-lookup-heading" className="panel-heading">
+              DNS Lookup Workspace
+            </h2>
+            <p className="panel-card-caption">
+              Query public DNS-over-HTTPS resolvers for A, AAAA, MX, NS, TXT, and CNAME records
+            </p>
+          </div>
+          <span className="status-pill" data-tone="neutral">
+            DNS-over-HTTPS
+          </span>
+        </div>
 
-      <div className="dns-panel">
         <search>
           <form
-            className="dns-form"
+            className="workspace-form"
             onSubmit={handleSubmit}
             noValidate
             aria-labelledby="dns-lookup-heading"
           >
-            <div className="dns-field-group">
-              <label htmlFor="dns-domain-input" className="dns-label">
-                Domain Name
-              </label>
-              <div className="dns-input-row">
+            <div className="dns-controls-grid">
+              <div className="form-field">
+                <label htmlFor="dns-domain-input" className="form-label">
+                  Domain Name
+                </label>
                 <input
                   ref={inputRef}
                   id="dns-domain-input"
                   name="domain"
                   type="text"
-                  className="dns-input mono"
+                  className="text-input mono"
                   value={domainInput}
                   onChange={(e) => updateDomainInput(e.target.value)}
                   placeholder="e.g., cloudflare.com"
@@ -107,7 +122,28 @@ function DnsLookupSection({ dns }) {
                   aria-invalid={Boolean(validationError)}
                   aria-describedby={describedBy}
                 />
+              </div>
 
+              <div className="form-field">
+                <label htmlFor="dns-provider-select" className="form-label">
+                  DNS Resolver Provider
+                </label>
+                <select
+                  id="dns-provider-select"
+                  className="select-input"
+                  value={providerId}
+                  onChange={(e) => setProviderId(e.target.value)}
+                  disabled={isLoading}
+                >
+                  {DNS_PROVIDER_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-submit-slot">
                 <button
                   type="submit"
                   className="btn btn-primary"
@@ -115,32 +151,29 @@ function DnsLookupSection({ dns }) {
                   aria-busy={isLoading && activeType === 'ALL'}
                 >
                   {isLoading && activeType === 'ALL' ? (
-                    <RefreshIcon size={16} className="spin-icon" />
+                    <RefreshIcon size={15} className="icon-spin" />
                   ) : (
-                    <GlobeIcon size={16} />
+                    <GlobeIcon size={15} />
                   )}
                   <span>
-                    {isLoading && activeType === 'ALL'
-                      ? 'Looking up…'
-                      : 'Lookup All'}
+                    {isLoading && activeType === 'ALL' ? 'Looking up…' : 'Lookup All'}
                   </span>
                 </button>
               </div>
-
-              <p id="dns-domain-hint" className="dns-hint">
-                Supports A, AAAA, MX, NS, TXT, and CNAME records for public
-                hostnames.
-              </p>
-
-              {validationError ? (
-                <p id="dns-domain-error" className="dns-validation-error" role="alert">
-                  {validationError}
-                </p>
-              ) : null}
             </div>
 
+            <p id="dns-domain-hint" className="form-hint">
+              Enter a public domain without protocol prefixes, then run Lookup All or select a single record type.
+            </p>
+
+            {validationError ? (
+              <p id="dns-domain-error" className="form-error" role="alert">
+                {validationError}
+              </p>
+            ) : null}
+
             <div
-              className="dns-type-buttons"
+              className="segmented-row"
               role="group"
               aria-label="Individual DNS record type lookups"
             >
@@ -150,8 +183,8 @@ function DnsLookupSection({ dns }) {
                   <button
                     key={type}
                     type="button"
-                    className={`btn dns-type-btn mono ${
-                      result?.requestedType === type ? 'dns-type-active' : ''
+                    className={`btn btn-sm mono ${
+                      result?.requestedType === type ? 'btn-active-outline' : ''
                     }`.trim()}
                     onClick={() => handleTypeLookup(type)}
                     disabled={isLoading || !isOnline}
@@ -164,150 +197,174 @@ function DnsLookupSection({ dns }) {
             </div>
           </form>
         </search>
+      </section>
 
-        {apiError && !isLoading ? (
-          <div className="error-banner" role="alert">
-            <div className="error-banner-content">
-              <span className="error-banner-icon">
-                <AlertIcon size={18} />
-              </span>
-              <div>
-                <p className="error-banner-title">DNS lookup error</p>
-                <p className="error-banner-message">{apiError}</p>
-              </div>
+      {apiError && !isLoading ? (
+        <div className="alert-strip" data-tone="err" role="alert">
+          <div className="alert-strip-content">
+            <AlertIcon size={17} />
+            <div>
+              <p className="alert-strip-title">DNS lookup error</p>
+              <p className="alert-strip-text">{apiError}</p>
             </div>
+          </div>
 
+          <button
+            type="button"
+            className="btn"
+            onClick={() => runLookup(activeType || 'ALL')}
+            disabled={!isOnline || isLoading}
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
+
+      <section className="panel-card panel-card-flush" aria-labelledby="dns-results-heading">
+        <div className="panel-section-bar">
+          <div className="dns-results-meta">
+            <h3 id="dns-results-heading" className="panel-card-title">
+              {result ? (
+                <span className="mono">{result.domain}</span>
+              ) : (
+                'DNS Record Results'
+              )}
+            </h3>
+            {result ? (
+              <>
+                <span
+                  className="status-pill mono"
+                  data-tone={result.statusText === 'NXDOMAIN' ? 'warn' : 'ok'}
+                >
+                  {result.statusText}
+                </span>
+                {typeof result.responseTimeMs === 'number' ? (
+                  <span className="status-pill mono" data-tone="neutral">
+                    {result.responseTimeMs} ms
+                  </span>
+                ) : null}
+                <span
+                  className="status-pill"
+                  data-tone={result.dnssecValidated ? 'ok' : 'neutral'}
+                >
+                  {result.dnssecValidated ? 'DNSSEC Validated (AD)' : 'DNSSEC Unverified'}
+                </span>
+                <InfoHint
+                  label="DNSSEC Validation"
+                  text="Indicates whether the queried DoH resolver set the Authenticated Data (AD=1) bit."
+                />
+              </>
+            ) : null}
+          </div>
+
+          {canCopyAll ? (
             <button
               type="button"
-              className="btn"
-              onClick={() => runLookup(activeType || 'ALL')}
-              disabled={!isOnline || isLoading}
+              className="copy-btn"
+              data-copied={copiedAll}
+              onClick={handleCopyAllRecords}
             >
-              Retry
+              {copiedAll ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+              <span>{copiedAll ? 'Copied All' : 'Copy All'}</span>
             </button>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
 
         {isLoading ? (
-          <div className="dns-loading" role="status" aria-live="polite">
-            <p className="dns-loading-text">
+          <div className="panel-padded-state" role="status" aria-live="polite">
+            <p className="form-hint">
               Querying {activeType === 'ALL' ? 'all DNS record types' : `${activeType} records`} for{' '}
               <span className="mono">{domainInput}</span>…
             </p>
-            <div className="dns-skeleton-rows">
+            <div className="skeleton-stack">
               <SkeletonText width="100%" height="2.25rem" />
               <SkeletonText width="100%" height="2.25rem" />
               <SkeletonText width="82%" height="2.25rem" />
             </div>
           </div>
         ) : result ? (
-          <div className="dns-results-area">
-            <div className="dns-results-header">
-              <div className="dns-results-meta">
-                <span className="dns-result-domain mono">{result.domain}</span>
-                <span
-                  className="card-badge mono"
-                  data-tone={result.statusText === 'NXDOMAIN' ? 'warn' : 'ok'}
-                >
-                  {result.statusText}
-                </span>
-                <span className="section-note">
-                  {result.records.length} record
-                  {result.records.length === 1 ? '' : 's'} ({result.requestedType})
-                  {result.provider ? ` • via ${result.provider}` : ''}
-                </span>
-              </div>
-
-              {canCopyAll ? (
-                <button
-                  type="button"
-                  className="copy-btn"
-                  data-copied={copiedAll}
-                  onClick={handleCopyAllRecords}
-                >
-                  {copiedAll ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-                  <span>{copiedAll ? 'Copied All' : 'Copy All'}</span>
-                </button>
-              ) : null}
+          result.records.length === 0 ? (
+            <div className="empty-state-box">
+              <p className="empty-state-title">
+                {result.statusText === 'NXDOMAIN'
+                  ? `Domain "${result.domain}" was not found (NXDOMAIN)`
+                  : `No ${result.requestedType === 'ALL' ? 'supported' : result.requestedType} records found`}
+              </p>
+              <p className="empty-state-body">
+                {result.statusText === 'NXDOMAIN'
+                  ? 'Verify the hostname spelling or confirm the domain is publicly registered.'
+                  : `The resolver returned 0 ${result.requestedType} records for ${result.domain}.`}
+              </p>
             </div>
-
-            {result.records.length === 0 ? (
-              <div className="history-empty">
-                <p className="history-empty-title">
-                  {result.statusText === 'NXDOMAIN'
-                    ? `Domain "${result.domain}" was not found (NXDOMAIN)`
-                    : `No ${result.requestedType === 'ALL' ? 'supported' : result.requestedType} records found`}
-                </p>
-                <p className="history-empty-body">
-                  {result.statusText === 'NXDOMAIN'
-                    ? 'Double-check the spelling or verify that the domain is registered.'
-                    : `The DoH resolver returned 0 ${result.requestedType} records for ${result.domain}.`}
-                </p>
-              </div>
-            ) : (
-              <div
-                tabIndex={0}
-                role="region"
-                aria-labelledby="dns-table-caption"
-                className="dns-table-wrapper"
-              >
-                <table className="dns-table">
-                  <caption id="dns-table-caption" className="visually-hidden">
-                    DNS records for {result.domain}
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Type</th>
-                      <th scope="col">Value</th>
-                      <th scope="col">TTL</th>
-                      <th scope="col">Priority</th>
-                      <th scope="col">Copy</th>
+          ) : (
+            <div
+              tabIndex={0}
+              role="region"
+              aria-labelledby="dns-table-caption"
+              className="table-scroll"
+            >
+              <table className="data-table">
+                <caption id="dns-table-caption" className="visually-hidden">
+                  DNS records for {result.domain}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Record Type</th>
+                    <th scope="col">Value</th>
+                    <th scope="col">TTL</th>
+                    <th scope="col">Priority</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Copy</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.records.map((record) => (
+                    <tr key={record.id}>
+                      <th scope="row">
+                        <span className="status-pill mono" data-tone="info">
+                          {record.type}
+                        </span>
+                      </th>
+                      <td className="mono cell-wrap">{record.value}</td>
+                      <td className="mono">{formatTtl(record.ttl)}</td>
+                      <td className="mono">
+                        {record.priority !== null ? record.priority : '—'}
+                      </td>
+                      <td>
+                        <span className="status-pill mono" data-tone="ok">
+                          {result.statusText}
+                        </span>
+                      </td>
+                      <td>
+                        <CopyButton
+                          value={record.value}
+                          label={`${record.type} record value`}
+                        />
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {result.records.map((record) => (
-                      <tr key={record.id}>
-                        <th scope="row">
-                          <span className="card-badge mono" data-tone="info">
-                            {record.type}
-                          </span>
-                        </th>
-                        <td className="dns-value-cell mono">{record.value}</td>
-                        <td className="mono">{formatTtl(record.ttl)}</td>
-                        <td className="mono">
-                          {record.priority !== null ? record.priority : '—'}
-                        </td>
-                        <td>
-                          <CopyButton
-                            value={record.value}
-                            label={`${record.type} record value`}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
         ) : (
-          <div className="history-empty">
-            <p className="history-empty-title">Ready for DNS inspection</p>
-            <p className="history-empty-body">
-              Enter a public domain name above and click <strong>Lookup All</strong>{' '}
-              or choose a specific record type (A, AAAA, MX, NS, TXT, CNAME).
+          <div className="empty-state-box">
+            <p className="empty-state-title">No DNS query executed yet</p>
+            <p className="empty-state-body">
+              Enter a public domain above and click <strong>Lookup All</strong> or choose a specific record type.
             </p>
           </div>
         )}
 
-        <p className="speedtest-disclaimer">
-          Note: Browser-based DoH lookups query public recursive resolvers and reflect
-          cached public records. Private/split-horizon DNS zones, zone transfers
-          (AXFR), and certain authoritative-only records are not accessible from a
-          browser client.
-        </p>
-      </div>
-    </section>
+        <div className="panel-footnote">
+          <p className="note-disclaimer">
+            Note: Browser-based DoH lookups query public recursive resolvers
+            {result?.provider ? ` (${result.provider})` : ''} and reflect public cached records.
+            Internal split-horizon zones and AXFR zone transfers are not accessible from a browser client.
+          </p>
+        </div>
+      </section>
+    </div>
   )
 }
 

@@ -7,20 +7,34 @@ import { createRequestSignal, getNow } from '../utils/requestSignal.js'
 
 const DNS_TIMEOUT_MS = 8000
 
+export const DNS_PROVIDER_OPTIONS = [
+  { id: 'auto', label: 'Auto (Cloudflare + Google fallback)' },
+  { id: 'cloudflare', label: 'Cloudflare DoH (cloudflare-dns.com)' },
+  { id: 'google', label: 'Google Public DNS (dns.google)' },
+]
+
 const DOH_PROVIDERS = [
   {
+    id: 'cloudflare',
     name: 'Cloudflare DoH (cloudflare-dns.com)',
     buildUrl: (domain, type) =>
       `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=${encodeURIComponent(type)}`,
     headers: { Accept: 'application/dns-json' },
   },
   {
+    id: 'google',
     name: 'Google Public DNS (dns.google)',
     buildUrl: (domain, type) =>
       `https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=${encodeURIComponent(type)}`,
     headers: { Accept: 'application/json' },
   },
 ]
+
+function resolveProviderList(providerId) {
+  if (!providerId || providerId === 'auto') return DOH_PROVIDERS
+  const match = DOH_PROVIDERS.find((p) => p.id === providerId)
+  return match ? [match] : DOH_PROVIDERS
+}
 
 async function queryProvider(provider, domain, recordType, externalSignal, timeoutMs) {
   const url = provider.buildUrl(domain, recordType)
@@ -30,6 +44,7 @@ async function queryProvider(provider, domain, recordType, externalSignal, timeo
     'DNS lookup timed out',
   )
   const hostname = new URL(url).hostname
+  const startedAt = getNow()
 
   try {
     const response = await fetch(url, {
@@ -64,6 +79,7 @@ async function queryProvider(provider, domain, recordType, externalSignal, timeo
       statusText: DNS_STATUS_LABELS[payload.Status] || `Code ${payload.Status}`,
       dnssecValidated: Boolean(payload.AD),
       recursionAvailable: Boolean(payload.RA),
+      responseTimeMs: Math.max(1, Math.round(getNow() - startedAt)),
       records,
       provider: provider.name,
     }
@@ -89,11 +105,12 @@ async function queryProvider(provider, domain, recordType, externalSignal, timeo
 export async function lookupDnsRecord(
   domain,
   recordType,
-  { signal, timeoutMs = DNS_TIMEOUT_MS } = {},
+  { signal, timeoutMs = DNS_TIMEOUT_MS, providerId = 'auto' } = {},
 ) {
   let lastError = null
+  const providers = resolveProviderList(providerId)
 
-  for (const provider of DOH_PROVIDERS) {
+  for (const provider of providers) {
     if (signal?.aborted) {
       throw new DOMException('DNS lookup aborted', 'AbortError')
     }
@@ -120,11 +137,12 @@ export async function lookupDnsRecord(
  */
 export async function lookupAllDnsRecords(
   domain,
-  { signal, timeoutMs = DNS_TIMEOUT_MS } = {},
+  { signal, timeoutMs = DNS_TIMEOUT_MS, providerId = 'auto' } = {},
 ) {
+  const startedAt = getNow()
   const settled = await Promise.allSettled(
     DNS_RECORD_TYPES.map((type) =>
-      lookupDnsRecord(domain, type, { signal, timeoutMs }),
+      lookupDnsRecord(domain, type, { signal, timeoutMs, providerId }),
     ),
   )
 
@@ -136,6 +154,7 @@ export async function lookupAllDnsRecords(
   const failedTypes = []
   const providersUsed = new Set()
   let nxdomainCount = 0
+  let dnssecValidated = false
 
   settled.forEach((outcome, index) => {
     const type = DNS_RECORD_TYPES[index]
@@ -143,6 +162,9 @@ export async function lookupAllDnsRecords(
       providersUsed.add(outcome.value.provider)
       if (outcome.value.statusCode === 3) {
         nxdomainCount += 1
+      }
+      if (outcome.value.dnssecValidated) {
+        dnssecValidated = true
       }
       allRecords.push(...outcome.value.records)
     } else {
@@ -164,6 +186,8 @@ export async function lookupAllDnsRecords(
     domain,
     requestedType: 'ALL',
     statusText,
+    dnssecValidated,
+    responseTimeMs: Math.max(1, Math.round(getNow() - startedAt)),
     records: allRecords,
     provider: [...providersUsed].join(' / '),
     partialErrors: failedTypes,

@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react'
 import { CheckIcon, DownloadIcon } from './Icons'
 
-function DownloadReportButton({ onDownload, disabled = false }) {
+function DownloadReportButton({
+  onDownload,
+  disabled = false,
+  variant = 'default',
+  label = 'Download PDF Report',
+}) {
   const [status, setStatus] = useState('idle')
 
   useEffect(() => {
@@ -23,7 +28,7 @@ function DownloadReportButton({ onDownload, disabled = false }) {
   return (
     <button
       type="button"
-      className="btn"
+      className={`btn ${variant === 'primary' ? 'btn-primary' : ''}`.trim()}
       onClick={handleClick}
       disabled={disabled}
       data-report-status={status}
@@ -34,7 +39,7 @@ function DownloadReportButton({ onDownload, disabled = false }) {
           ? 'PDF Downloaded'
           : status === 'error'
             ? 'Export Failed'
-            : 'Download PDF Report'}
+            : label}
       </span>
     </button>
   )

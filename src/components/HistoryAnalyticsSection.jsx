@@ -14,7 +14,7 @@ import {
   formatChartLabel,
   formatSessionDateTime,
 } from '../utils/historyAnalytics'
-import { ActivityIcon, AlertIcon, ClockIcon, TrashIcon } from './Icons'
+import { AlertIcon, TrashIcon } from './Icons'
 
 function getQualityTone(score) {
   if (score >= 80) return 'ok'
@@ -69,24 +69,15 @@ function HistoryAnalyticsSection({ history }) {
   }
 
   return (
-    <section className="section-block" aria-labelledby="history-analytics-heading">
-      <div className="section-header">
-        <h2 id="history-analytics-heading" className="section-title">
-          Network History &amp; Analytics
-        </h2>
-        <span className="section-note">
-          {filteredRecords.length} shown • {records.length} stored locally
-        </span>
-      </div>
-
-      <div className="history-panel">
-        <div className="history-toolbar">
-          <div className="history-filters" role="group" aria-label="Time range filter">
+    <div className="view-stack">
+      <div className="panel-card">
+        <div className="toolbar-row">
+          <div className="segmented-row" role="group" aria-label="Time range filter">
             {HISTORY_RANGES.map((option) => (
               <button
                 key={option.id}
                 type="button"
-                className={`btn history-filter-btn ${range === option.id ? 'history-filter-active' : ''}`.trim()}
+                className={`btn btn-sm ${range === option.id ? 'btn-active-outline' : ''}`.trim()}
                 aria-pressed={range === option.id}
                 onClick={() => {
                   setRange(option.id)
@@ -98,12 +89,16 @@ function HistoryAnalyticsSection({ history }) {
             ))}
           </div>
 
-          <div className="history-clear-group">
+          <div className="toolbar-actions">
+            <span className="status-pill" data-tone="neutral">
+              {filteredRecords.length} shown · {records.length} stored
+            </span>
+
             {confirmClear ? (
               <>
                 <button
                   type="button"
-                  className="btn btn-cancel"
+                  className="btn btn-danger"
                   onClick={handleClearClick}
                 >
                   Confirm Clear All
@@ -131,15 +126,13 @@ function HistoryAnalyticsSection({ history }) {
         </div>
 
         {hadCorruption ? (
-          <div className="error-banner" role="status">
-            <div className="error-banner-content">
-              <span className="error-banner-icon">
-                <AlertIcon size={18} />
-              </span>
+          <div className="alert-strip" data-tone="warn" role="status">
+            <div className="alert-strip-content">
+              <AlertIcon size={17} />
               <div>
-                <p className="error-banner-title">Corrupted history recovered</p>
-                <p className="error-banner-message">
-                  Invalid or damaged entries in localStorage were safely discarded.
+                <p className="alert-strip-title">Corrupted history recovered</p>
+                <p className="alert-strip-text">
+                  Invalid entries found in localStorage were safely discarded.
                 </p>
               </div>
             </div>
@@ -152,199 +145,217 @@ function HistoryAnalyticsSection({ history }) {
             </button>
           </div>
         ) : null}
+      </div>
 
-        <div className="history-stats-grid">
-          <div className="device-item">
-            <div className="device-label">
-              <ClockIcon size={15} />
-              <span>Average Latency</span>
-            </div>
-            <p className="speedtest-metric-value mono">
+      {/* Compact 3-stat strip */}
+      <section className="panel-card panel-card-flush" aria-labelledby="history-stats-heading">
+        <h2 id="history-stats-heading" className="visually-hidden">
+          Historical summary metrics
+        </h2>
+        <div className="summary-matrix summary-matrix-three">
+          <div className="summary-cell">
+            <span className="summary-label">Average Latency</span>
+            <p className="summary-value mono">
               {stats.avgLatencyMs !== null ? `${stats.avgLatencyMs} ms` : '—'}
             </p>
-            <p className="info-card-subtext">{activeRangeLabel}</p>
+            <p className="summary-meta">{activeRangeLabel}</p>
           </div>
 
-          <div className="device-item">
-            <div className="device-label">
-              <ActivityIcon size={15} />
-              <span>Average Download Speed</span>
-            </div>
-            <p className="speedtest-metric-value mono">
+          <div className="summary-cell">
+            <span className="summary-label">Average Download Speed</span>
+            <p className="summary-value mono">
               {stats.avgDownloadMbps !== null ? `${stats.avgDownloadMbps} Mbps` : '—'}
             </p>
-            <p className="info-card-subtext">
+            <p className="summary-meta">
               {stats.count > 0 ? `Across ${stats.count} sessions` : activeRangeLabel}
             </p>
           </div>
 
-          <div className="device-item">
-            <div className="device-label">
-              <ActivityIcon size={15} />
-              <span>Best Recorded Speed</span>
-            </div>
-            <p className="speedtest-metric-value mono">
+          <div className="summary-cell">
+            <span className="summary-label">Best Recorded Speed</span>
+            <p className="summary-value mono">
               {stats.bestDownloadMbps !== null ? `${stats.bestDownloadMbps} Mbps` : '—'}
             </p>
-            <p className="info-card-subtext">Peak download in {activeRangeLabel.toLowerCase()}</p>
+            <p className="summary-meta">Peak download in {activeRangeLabel.toLowerCase()}</p>
           </div>
         </div>
+      </section>
 
-        {records.length === 0 ? (
-          <div className="history-empty">
-            <p className="history-empty-title">No diagnostic history yet</p>
-            <p className="history-empty-body">
-              Completed speed tests are automatically saved here so you can track
-              latency, jitter, throughput, and quality scores over time.
+      {records.length === 0 ? (
+        <div className="panel-card">
+          <div className="empty-state-box">
+            <p className="empty-state-title">No diagnostic history yet</p>
+            <p className="empty-state-body">
+              Completed speed tests are automatically saved locally in your browser so you can
+              compare latency, jitter, download/upload speeds, and quality scores over time.
             </p>
           </div>
-        ) : filteredRecords.length === 0 ? (
-          <div className="history-empty">
-            <p className="history-empty-title">
+        </div>
+      ) : filteredRecords.length === 0 ? (
+        <div className="panel-card">
+          <div className="empty-state-box">
+            <p className="empty-state-title">
               No sessions recorded for {activeRangeLabel}
             </p>
-            <p className="history-empty-body">
-              Select Last 7 Days or Last 30 Days to view older diagnostic sessions.
+            <p className="empty-state-body">
+              Select Last 7 Days or Last 30 Days to inspect older diagnostic runs.
             </p>
           </div>
-        ) : (
-          <>
-            <div className="history-charts-grid">
-              <div className="history-chart-card">
-                <h3 className="history-chart-title">
+        </div>
+      ) : (
+        <>
+          <div className="two-col-grid">
+            <section className="panel-card" aria-labelledby="chart-throughput-heading">
+              <div className="panel-card-header">
+                <h3 id="chart-throughput-heading" className="panel-card-title">
                   Throughput Trend (Mbps)
                 </h3>
-                <div className="history-chart-container">
-                  <ResponsiveContainer width="100%" height={240} minWidth={0}>
-                    <LineChart
-                      data={chartData}
-                      margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
-                    >
-                      <CartesianGrid
-                        strokeDasharray="3 3"
-                        stroke="var(--color-border)"
-                      />
-                      <XAxis
-                        dataKey="timeLabel"
-                        stroke="var(--color-text-muted)"
-                        fontSize={12}
-                      />
-                      <YAxis
-                        stroke="var(--color-text-muted)"
-                        fontSize={12}
-                        width={42}
-                      />
-                      <Tooltip
-                        contentStyle={TOOLTIP_STYLE}
-                        labelFormatter={(_label, payload) =>
-                          payload?.[0]?.payload?.fullTime || _label
-                        }
-                      />
-                      <Legend wrapperStyle={{ fontSize: '0.8125rem' }} />
-                      <Line
-                        type="monotone"
-                        dataKey="downloadMbps"
-                        name="Download (Mbps)"
-                        stroke="var(--color-cyan)"
-                        strokeWidth={2}
-                        dot={{ r: 3 }}
-                        activeDot={{ r: 5 }}
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="uploadMbps"
-                        name="Upload (Mbps)"
-                        stroke="var(--color-status-ok)"
-                        strokeWidth={2}
-                        dot={{ r: 3 }}
-                        activeDot={{ r: 5 }}
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
+                <span className="panel-card-caption">Download vs. Upload</span>
               </div>
 
-              <div className="history-chart-card">
-                <h3 className="history-chart-title">
-                  Latency, Jitter (ms) &amp; Quality Score
-                </h3>
-                <div className="history-chart-container">
-                  <ResponsiveContainer width="100%" height={240} minWidth={0}>
-                    <LineChart
-                      data={chartData}
-                      margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
-                    >
-                      <CartesianGrid
-                        strokeDasharray="3 3"
-                        stroke="var(--color-border)"
-                      />
-                      <XAxis
-                        dataKey="timeLabel"
-                        stroke="var(--color-text-muted)"
-                        fontSize={12}
-                      />
-                      <YAxis
-                        yAxisId="ms"
-                        stroke="var(--color-text-muted)"
-                        fontSize={12}
-                        width={42}
-                      />
-                      <YAxis
-                        yAxisId="score"
-                        orientation="right"
-                        domain={[0, 100]}
-                        stroke="var(--color-text-muted)"
-                        fontSize={12}
-                        width={36}
-                      />
-                      <Tooltip
-                        contentStyle={TOOLTIP_STYLE}
-                        labelFormatter={(_label, payload) =>
-                          payload?.[0]?.payload?.fullTime || _label
-                        }
-                      />
-                      <Legend wrapperStyle={{ fontSize: '0.8125rem' }} />
-                      <Line
-                        yAxisId="ms"
-                        type="monotone"
-                        dataKey="latencyMs"
-                        name="Latency (ms)"
-                        stroke="var(--color-blue)"
-                        strokeWidth={2}
-                        dot={{ r: 3 }}
-                      />
-                      <Line
-                        yAxisId="ms"
-                        type="monotone"
-                        dataKey="jitterMs"
-                        name="Jitter (ms)"
-                        stroke="var(--color-status-warn)"
-                        strokeWidth={2}
-                        dot={{ r: 3 }}
-                      />
-                      <Line
-                        yAxisId="score"
-                        type="monotone"
-                        dataKey="qualityScore"
-                        name="Quality (0-100)"
-                        stroke="#a78bfa"
-                        strokeWidth={2}
-                        dot={{ r: 3 }}
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
+              <div className="chart-frame">
+                <ResponsiveContainer width="100%" height={240} minWidth={0}>
+                  <LineChart
+                    data={chartData}
+                    margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="var(--color-border)"
+                    />
+                    <XAxis
+                      dataKey="timeLabel"
+                      stroke="var(--color-text-muted)"
+                      fontSize={12}
+                    />
+                    <YAxis
+                      stroke="var(--color-text-muted)"
+                      fontSize={12}
+                      width={42}
+                    />
+                    <Tooltip
+                      contentStyle={TOOLTIP_STYLE}
+                      labelFormatter={(_label, payload) =>
+                        payload?.[0]?.payload?.fullTime || _label
+                      }
+                    />
+                    <Legend wrapperStyle={{ fontSize: '0.8125rem' }} />
+                    <Line
+                      type="monotone"
+                      dataKey="downloadMbps"
+                      name="Download (Mbps)"
+                      stroke="var(--color-blue)"
+                      strokeWidth={2}
+                      dot={{ r: 3 }}
+                      activeDot={{ r: 5 }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="uploadMbps"
+                      name="Upload (Mbps)"
+                      stroke="var(--color-status-ok)"
+                      strokeWidth={2}
+                      dot={{ r: 3 }}
+                      activeDot={{ r: 5 }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
               </div>
+            </section>
+
+            <section className="panel-card" aria-labelledby="chart-stability-heading">
+              <div className="panel-card-header">
+                <h3 id="chart-stability-heading" className="panel-card-title">
+                  Latency, Jitter &amp; Quality Trend
+                </h3>
+                <span className="panel-card-caption">ms (left) · 0–100 (right)</span>
+              </div>
+
+              <div className="chart-frame">
+                <ResponsiveContainer width="100%" height={240} minWidth={0}>
+                  <LineChart
+                    data={chartData}
+                    margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="var(--color-border)"
+                    />
+                    <XAxis
+                      dataKey="timeLabel"
+                      stroke="var(--color-text-muted)"
+                      fontSize={12}
+                    />
+                    <YAxis
+                      yAxisId="ms"
+                      stroke="var(--color-text-muted)"
+                      fontSize={12}
+                      width={42}
+                    />
+                    <YAxis
+                      yAxisId="score"
+                      orientation="right"
+                      domain={[0, 100]}
+                      stroke="var(--color-text-muted)"
+                      fontSize={12}
+                      width={36}
+                    />
+                    <Tooltip
+                      contentStyle={TOOLTIP_STYLE}
+                      labelFormatter={(_label, payload) =>
+                        payload?.[0]?.payload?.fullTime || _label
+                      }
+                    />
+                    <Legend wrapperStyle={{ fontSize: '0.8125rem' }} />
+                    <Line
+                      yAxisId="ms"
+                      type="monotone"
+                      dataKey="latencyMs"
+                      name="Latency (ms)"
+                      stroke="var(--color-cyan)"
+                      strokeWidth={2}
+                      dot={{ r: 3 }}
+                    />
+                    <Line
+                      yAxisId="ms"
+                      type="monotone"
+                      dataKey="jitterMs"
+                      name="Jitter (ms)"
+                      stroke="var(--color-status-warn)"
+                      strokeWidth={2}
+                      dot={{ r: 3 }}
+                    />
+                    <Line
+                      yAxisId="score"
+                      type="monotone"
+                      dataKey="qualityScore"
+                      name="Quality (0-100)"
+                      stroke="#8b5cf6"
+                      strokeWidth={2}
+                      dot={{ r: 3 }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+          </div>
+
+          <section className="panel-card panel-card-flush" aria-labelledby="history-table-caption">
+            <div className="panel-section-bar">
+              <h3 id="history-table-caption" className="panel-card-title">
+                Recorded Diagnostic Sessions
+              </h3>
+              <span className="panel-card-caption">Stored locally in browser storage</span>
             </div>
 
             <div
               tabIndex={0}
               role="region"
               aria-labelledby="history-table-caption"
-              className="history-table-wrapper"
+              className="table-scroll"
             >
-              <table className="history-table">
-                <caption id="history-table-caption" className="visually-hidden">
+              <table className="data-table">
+                <caption className="visually-hidden">
                   Previous network diagnostic sessions
                 </caption>
                 <thead>
@@ -370,7 +381,7 @@ function HistoryAnalyticsSection({ history }) {
                       <td className="mono">{row.jitterMs} ms</td>
                       <td>
                         <span
-                          className="card-badge mono"
+                          className="status-pill mono"
                           data-tone={getQualityTone(row.qualityScore)}
                         >
                           {row.qualityScore} · {row.qualityLabel}
@@ -379,11 +390,11 @@ function HistoryAnalyticsSection({ history }) {
                       <td>
                         <button
                           type="button"
-                          className="copy-btn history-delete-btn"
+                          className="copy-btn btn-subtle-danger"
                           onClick={() => deleteSession(row.id)}
                           aria-label={`Delete session from ${formatSessionDateTime(row.timestamp)}`}
                         >
-                          <TrashIcon size={14} />
+                          <TrashIcon size={13} />
                           <span>Delete</span>
                         </button>
                       </td>
@@ -392,10 +403,10 @@ function HistoryAnalyticsSection({ history }) {
                 </tbody>
               </table>
             </div>
-          </>
-        )}
-      </div>
-    </section>
+          </section>
+        </>
+      )}
+    </div>
   )
 }
 

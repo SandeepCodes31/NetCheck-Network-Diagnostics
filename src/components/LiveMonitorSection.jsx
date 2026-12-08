@@ -1,5 +1,6 @@
 import { formatDuration } from '../utils/networkMonitorUtils'
-import { ClockIcon, SignalIcon, TrashIcon, WifiIcon, WifiOffIcon } from './Icons'
+import { TrashIcon } from './Icons'
+import InfoHint from './InfoHint'
 
 const EVENT_LABELS = {
   start: 'Started',
@@ -9,7 +10,7 @@ const EVENT_LABELS = {
   change: 'Changed',
 }
 
-function LiveMonitorSection({ monitor }) {
+function LiveMonitorSection({ monitor, connection }) {
   const {
     isMonitoring,
     isOnline,
@@ -23,61 +24,51 @@ function LiveMonitorSection({ monitor }) {
     clearTimeline,
   } = monitor
 
-  const statusState = !isMonitoring ? 'paused' : isOnline ? 'online' : 'offline'
+  const statusTone = !isMonitoring ? 'neutral' : isOnline ? 'ok' : 'err'
   const statusHeading = !isMonitoring
     ? 'Monitoring Paused'
     : isOnline
       ? 'Browser Reports Online'
       : 'Browser Reports Offline'
 
-  const statusSubtext = !isMonitoring
-    ? 'Click Start Monitoring to resume real-time event listeners and session timers'
-    : 'Monitoring navigator.onLine and connection events (local interface state only — does not guarantee internet access)'
+  const connectionExtra = connection?.supported
+    ? `Downlink ${connection.downlink} · RTT ${connection.rtt}`
+    : 'Network Information API unsupported'
 
   return (
-    <section className="section-block" aria-labelledby="live-monitor-heading">
-      <div className="section-header">
-        <h2 id="live-monitor-heading" className="section-title">
-          Live Network Monitor
-        </h2>
-        <span className="section-note">
-          {isMonitoring ? 'Real-time listeners active' : 'Listeners paused'} •{' '}
-          {events.length} event{events.length === 1 ? '' : 's'}
-        </span>
-      </div>
-
-      <div className="monitor-panel">
-        <div className="monitor-toolbar">
-          <div className="monitor-status-group" role="status" aria-live="polite">
-            <div className="status-indicator" data-state={statusState}>
-              {isOnline ? <WifiIcon size={18} /> : <WifiOffIcon size={18} />}
+    <div className="view-stack">
+      <div className="panel-card">
+        <div className="toolbar-row">
+          <div className="toolbar-copy" role="status" aria-live="polite">
+            <div className="toolbar-title-line">
               <span
-                className={`status-dot ${isMonitoring && isOnline ? 'status-dot-pulse' : ''}`}
+                className="status-dot-inline"
+                data-tone={statusTone}
                 aria-hidden="true"
               />
+              <h2 id="live-monitor-heading" className="panel-heading">
+                {statusHeading}
+              </h2>
+              <span className="status-pill" data-tone={statusTone}>
+                {isMonitoring ? 'Active' : 'Stopped'}
+              </span>
+              <InfoHint
+                label="navigator.onLine"
+                text="Reflects OS local link availability via online/offline browser events; does not guarantee upstream internet access."
+              />
             </div>
-
-            <div className="status-copy">
-              <div className="monitor-status-title-row">
-                <p className="status-heading">{statusHeading}</p>
-                <span
-                  className="card-badge"
-                  data-tone={
-                    !isMonitoring ? 'neutral' : isOnline ? 'ok' : 'err'
-                  }
-                >
-                  {isMonitoring ? 'Live' : 'Stopped'}
-                </span>
-              </div>
-              <p className="status-subtext">{statusSubtext}</p>
-            </div>
+            <p className="panel-subtitle">
+              {isMonitoring
+                ? 'Subscribing to real-time window online/offline and navigator.connection events'
+                : 'Event listeners detached — click Start Monitoring to resume tracking'}
+            </p>
           </div>
 
-          <div className="monitor-controls">
+          <div className="toolbar-actions">
             {isMonitoring ? (
               <button
                 type="button"
-                className="btn btn-cancel"
+                className="btn btn-danger"
                 onClick={stopMonitoring}
               >
                 Stop Monitoring
@@ -103,105 +94,95 @@ function LiveMonitorSection({ monitor }) {
             </button>
           </div>
         </div>
-
-        <div className="monitor-stats-grid">
-          <div className="device-item">
-            <div className="device-label">
-              <SignalIcon size={15} />
-              <span>Connection Type</span>
-            </div>
-            <p className="speedtest-metric-value mono">{connectionType}</p>
-            <p className="info-card-subtext">
-              {connectionSupported
-                ? 'Physical/link hint (navigator.connection.type)'
-                : 'Network Information API not supported'}
-            </p>
-          </div>
-
-          <div className="device-item">
-            <div className="device-label">
-              <SignalIcon size={15} />
-              <span>Effective Type</span>
-            </div>
-            <p className="speedtest-metric-value mono">{effectiveType}</p>
-            <p className="info-card-subtext">
-              {connectionSupported
-                ? 'Observed bandwidth profile (effectiveType)'
-                : 'Network Information API not supported'}
-            </p>
-          </div>
-
-          <div className="device-item">
-            <div className="device-label">
-              <ClockIcon size={15} />
-              <span>Online Duration</span>
-            </div>
-            <p className="speedtest-metric-value mono">
-              {formatDuration(durations.onlineMs)}
-            </p>
-            <p className="info-card-subtext">Accumulated while monitoring</p>
-          </div>
-
-          <div className="device-item">
-            <div className="device-label">
-              <ClockIcon size={15} />
-              <span>Offline Duration</span>
-            </div>
-            <p className="speedtest-metric-value mono">
-              {formatDuration(durations.offlineMs)}
-            </p>
-            <p className="info-card-subtext">Accumulated while monitoring</p>
-          </div>
-        </div>
-
-        <div className="monitor-timeline-box">
-          <h3 className="monitor-timeline-heading">
-            Chronological Network Activity Timeline
-          </h3>
-
-          {events.length === 0 ? (
-            <div className="history-empty">
-              <p className="history-empty-title">Timeline cleared</p>
-              <p className="history-empty-body">
-                New online, offline, and connection change events will appear here
-                chronologically while monitoring is active.
-              </p>
-            </div>
-          ) : (
-            <ol className="monitor-timeline">
-              {events.map((event) => (
-                <li
-                  key={event.id}
-                  className="monitor-event-item"
-                  data-tone={event.tone}
-                >
-                  <div className="monitor-event-top">
-                    <span className="monitor-event-time mono">
-                      {event.timeLabel}
-                    </span>
-                    <span className="card-badge" data-tone={event.tone}>
-                      {EVENT_LABELS[event.kind] || event.kind}
-                    </span>
-                    <span className="monitor-event-title">{event.title}</span>
-                  </div>
-                  <p className="monitor-event-detail">{event.detail}</p>
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-
-        <p className="speedtest-disclaimer">
-          Note: <code className="mono">navigator.onLine</code> only checks whether
-          your device has a local network link (such as Wi-Fi or Ethernet) and does{' '}
-          <strong>not</strong> guarantee working internet access behind captive
-          portals, firewalls, or upstream outages. Additionally,{' '}
-          <code className="mono">navigator.connection</code> is only supported in
-          Chromium-based browsers, and <code className="mono">connection.type</code>{' '}
-          is frequently omitted on desktop systems.
-        </p>
       </div>
-    </section>
+
+      {/* Compact metric row instead of oversized stat cards */}
+      <section className="panel-card panel-card-flush" aria-labelledby="monitor-metrics-heading">
+        <div className="panel-section-bar">
+          <h3 id="monitor-metrics-heading" className="panel-card-title">
+            Session Connection Metrics
+          </h3>
+          <span className="panel-card-caption">
+            {events.length} timeline event{events.length === 1 ? '' : 's'}
+          </span>
+        </div>
+
+        <div className="summary-matrix summary-matrix-five">
+          <div className="summary-cell">
+            <span className="summary-label">Browser State</span>
+            <p className="summary-value mono">{isOnline ? 'Online' : 'Offline'}</p>
+            <p className="summary-meta">navigator.onLine</p>
+          </div>
+
+          <div className="summary-cell">
+            <span className="summary-label">Effective Type</span>
+            <p className="summary-value mono">{effectiveType}</p>
+            <p className="summary-meta">
+              {connectionSupported ? 'Bandwidth profile' : 'Not supported'}
+            </p>
+          </div>
+
+          <div className="summary-cell">
+            <span className="summary-label">Connection Info</span>
+            <p className="summary-value mono">{connectionType}</p>
+            <p className="summary-meta">{connectionExtra}</p>
+          </div>
+
+          <div className="summary-cell">
+            <span className="summary-label">Online Duration</span>
+            <p className="summary-value mono">{formatDuration(durations.onlineMs)}</p>
+            <p className="summary-meta">Session online total</p>
+          </div>
+
+          <div className="summary-cell">
+            <span className="summary-label">Offline Duration</span>
+            <p className="summary-value mono">{formatDuration(durations.offlineMs)}</p>
+            <p className="summary-meta">Session offline total</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="panel-card" aria-labelledby="monitor-timeline-heading">
+        <div className="panel-card-header">
+          <h3 id="monitor-timeline-heading" className="panel-card-title">
+            Chronological Activity Timeline
+          </h3>
+          <span className="panel-card-caption">Most recent events first</span>
+        </div>
+
+        {events.length === 0 ? (
+          <div className="empty-state-box">
+            <p className="empty-state-title">No timeline events recorded</p>
+            <p className="empty-state-body">
+              Online transitions, offline interruptions, and connection profile changes will appear here while monitoring is active.
+            </p>
+          </div>
+        ) : (
+          <ol className="timeline-list">
+            {events.map((event) => (
+              <li
+                key={event.id}
+                className="timeline-row"
+                data-tone={event.tone}
+              >
+                <span className="timeline-time mono">{event.timeLabel}</span>
+                <span className="timeline-type">
+                  {EVENT_LABELS[event.kind] || event.kind}
+                </span>
+                <div className="timeline-body">
+                  <span className="timeline-title">{event.title}</span>
+                  <span className="timeline-detail">{event.detail}</span>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+
+        <p className="note-disclaimer">
+          Note: <code className="mono">navigator.onLine</code> reports local interface connectivity only and does not guarantee external internet reachability behind captive portals or firewalls.
+        </p>
+      </section>
+    </div>
   )
 }
 
