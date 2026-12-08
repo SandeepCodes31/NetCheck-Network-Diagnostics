@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import './App.css'
-import ConnectionDetails from './components/ConnectionDetails'
+import AppSidebar from './components/AppSidebar'
+import { ALL_NAV_ITEMS } from './utils/navigationConfig'
 import DeviceInformation from './components/DeviceInformation'
+import DiagnosticReportsSection from './components/DiagnosticReportsSection'
 import DnsLookupSection from './components/DnsLookupSection'
 import DownloadReportButton from './components/DownloadReportButton'
 import Footer from './components/Footer'
@@ -9,21 +11,11 @@ import Header from './components/Header'
 import HistoryAnalyticsSection from './components/HistoryAnalyticsSection'
 import IpGeolocationMapSection from './components/IpGeolocationMapSection'
 import LiveMonitorSection from './components/LiveMonitorSection'
-import {
-  ActivityIcon,
-  AlertIcon,
-  GlobeIcon,
-  MapPinIcon,
-  ServerIcon,
-  ShieldIcon,
-  SignalIcon,
-} from './components/Icons'
-import NetworkGrid from './components/NetworkGrid'
+import OverviewDashboard from './components/OverviewDashboard'
 import PrivacyNetworkPanel from './components/PrivacyNetworkPanel'
 import QualityAnalyzerSection from './components/QualityAnalyzerSection'
 import RefreshButton from './components/RefreshButton'
 import SpeedTestSection from './components/SpeedTestSection'
-import StatusIndicator from './components/StatusIndicator'
 import WebsiteCheckerSection from './components/WebsiteCheckerSection'
 import { useConnectionInfo } from './hooks/useConnectionInfo'
 import { useDnsLookup } from './hooks/useDnsLookup'
@@ -39,6 +31,7 @@ import { getDeviceSnapshot } from './utils/browserInfo'
 import { analyzeNetworkQuality } from './utils/networkQualityAnalyzer'
 
 const THEME_STORAGE_KEY = 'netcheck-color-scheme'
+const VALID_VIEW_IDS = new Set(ALL_NAV_ITEMS.map((item) => item.id))
 
 function readInitialTheme() {
   const meta = document.querySelector('meta[name="color-scheme"]')
@@ -57,140 +50,17 @@ function applyThemeToDocument(theme) {
   }
 }
 
-function formatLocation(network) {
-  if (!network) return null
-  const parts = [network.city, network.region].filter(Boolean)
-  if (parts.length > 0) return parts.join(', ')
-  return network.country || null
-}
-
-function formatLocationSubtext(network) {
-  if (!network?.country) return 'IP-based geolocation'
-  const codeSuffix = network.countryCode ? ` (${network.countryCode})` : ''
-  const tzSuffix = network.timezone ? ` • IP TZ: ${network.timezone}` : ''
-  return `${network.country}${codeSuffix}${tzSuffix}`
-}
-
-function formatIpVersionSubtext(ipVersion) {
-  if (ipVersion === 'IPv4') return '32-bit dotted-quad protocol'
-  if (ipVersion === 'IPv6') return '128-bit hexadecimal protocol'
-  return 'Network layer protocol'
-}
-
-function formatConnectionSubtext(connection) {
-  if (!connection.supported) {
-    return 'Network Information API not supported in this browser'
-  }
-  return `Downlink: ${connection.downlink} • RTT: ${connection.rtt}`
-}
-
-function buildLatencyCard(latency, isOnline) {
-  const { result, status, isTesting, error, runTest } = latency
-
-  let value = 'Unavailable'
-  let badge = 'Idle'
-  let badgeTone = 'neutral'
-  let subtext = 'HTTP request latency (not ICMP ping)'
-
-  if (!isOnline) {
-    value = 'Offline'
-    badge = 'Offline'
-    badgeTone = 'err'
-    subtext = 'Offline — reconnect to measure HTTP latency (not ICMP ping)'
-  } else if (isTesting) {
-    value = null
-    badge = 'Testing'
-    badgeTone = 'info'
-    subtext = 'Testing HTTP request latency (not ICMP ping)…'
-  } else if (status === 'error') {
-    value = 'Failed'
-    badge = 'Error'
-    badgeTone = 'err'
-    subtext = error
-      ? `${error} (HTTP RTT — not ICMP ping)`
-      : 'HTTP request failed (not ICMP ping)'
-  } else if (result) {
-    value = `${result.latencyMs} ms`
-    badge = result.category
-    badgeTone = result.tone
-    subtext = `HTTP RTT via ${result.endpoint} • ${result.measuredAt} (not ICMP ping)`
-  }
-
-  return {
-    id: 'latency',
-    label: 'Network Latency',
-    value,
-    subtext,
-    badge,
-    badgeTone,
-    icon: <ActivityIcon />,
-    mono: true,
-    isLoading: isTesting,
-    action: {
-      label: 'Test Again',
-      loadingLabel: 'Testing…',
-      isBusy: isTesting,
-      disabled: !isOnline,
-      onClick: runTest,
-    },
-  }
-}
-
-function buildNetworkItems(network, connection, latency, isOnline) {
-  return [
-    {
-      id: 'public-ip',
-      label: 'Public IP Address',
-      value: network?.ip,
-      subtext: network?.source ? `Resolved via ${network.source}` : 'External WAN endpoint',
-      icon: <GlobeIcon />,
-      mono: true,
-      copyable: true,
-    },
-    {
-      id: 'isp-provider',
-      label: 'ISP Provider',
-      value: network?.isp,
-      subtext: network?.asn
-        ? `Autonomous System ${network.asn}`
-        : 'Internet service provider',
-      badge: network?.asn || undefined,
-      badgeTone: 'info',
-      icon: <ServerIcon />,
-    },
-    {
-      id: 'location',
-      label: 'Approximate Location',
-      value: formatLocation(network),
-      subtext: formatLocationSubtext(network),
-      icon: <MapPinIcon />,
-    },
-    buildLatencyCard(latency, isOnline),
-    {
-      id: 'ip-version',
-      label: 'IP Version',
-      value: network?.ipVersion,
-      subtext: formatIpVersionSubtext(network?.ipVersion),
-      badge: network?.ipVersion && network.ipVersion !== 'Unknown' ? 'Active' : undefined,
-      badgeTone: 'ok',
-      icon: <ShieldIcon />,
-      mono: true,
-    },
-    {
-      id: 'connection-type',
-      label: 'Connection Type',
-      value: connection.effectiveType,
-      subtext: formatConnectionSubtext(connection),
-      badge: connection.supported ? 'Live API' : 'Not supported',
-      badgeTone: connection.supported ? 'info' : 'neutral',
-      icon: <SignalIcon />,
-      mono: connection.supported,
-    },
-  ]
+function readViewFromHash() {
+  if (typeof window === 'undefined') return 'dashboard'
+  const raw = window.location.hash.replace(/^#\/?/, '').trim()
+  return VALID_VIEW_IDS.has(raw) ? raw : 'dashboard'
 }
 
 function App() {
   const [theme, setTheme] = useState(readInitialTheme)
+  const [activeView, setActiveView] = useState(readViewFromHash)
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
+
   const {
     data: networkInfo,
     isLoading: isNetworkLoading,
@@ -249,11 +119,27 @@ function App() {
       }
     }
 
+    function handleHashChange() {
+      setActiveView(readViewFromHash())
+    }
+
     window.addEventListener('storage', handleStorageChange)
+    window.addEventListener('hashchange', handleHashChange)
     return () => {
       window.removeEventListener('storage', handleStorageChange)
+      window.removeEventListener('hashchange', handleHashChange)
     }
   }, [])
+
+  function handleNavigate(viewId) {
+    if (!VALID_VIEW_IDS.has(viewId)) return
+    setActiveView(viewId)
+    const nextHash = `#/${viewId}`
+    if (window.location.hash !== nextHash) {
+      window.history.pushState(null, '', nextHash)
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' })
+  }
 
   function handleToggleTheme() {
     const nextTheme = theme === 'dark' ? 'light' : 'dark'
@@ -270,7 +156,6 @@ function App() {
   }
 
   const isRefreshingAny = isNetworkLoading || latency.isTesting
-  const networkItems = buildNetworkItems(networkInfo, connection, latency, isOnline)
 
   const hasSpeedTestLatency = typeof speedTest.results.latencyMs === 'number'
   const effectiveLatencyMs = hasSpeedTestLatency
@@ -309,107 +194,135 @@ function App() {
     })
   }
 
+  const currentNavItem =
+    ALL_NAV_ITEMS.find((item) => item.id === activeView) || ALL_NAV_ITEMS[0]
+
+  function renderActiveWorkspace() {
+    switch (activeView) {
+      case 'geolocation':
+        return (
+          <IpGeolocationMapSection
+            networkInfo={networkInfo}
+            isLoading={isNetworkLoading}
+            isOnline={isOnline}
+            error={error}
+            onRefresh={refreshNetwork}
+          />
+        )
+      case 'speed-test':
+        return <SpeedTestSection speedTest={speedTest} />
+      case 'quality':
+        return (
+          <QualityAnalyzerSection
+            analysis={qualityAnalysis}
+            isOnline={isOnline}
+            isSpeedTestRunning={speedTest.isRunning}
+            onRunSpeedTest={() => {
+              speedTest.startTest()
+              handleNavigate('speed-test')
+            }}
+          />
+        )
+      case 'dns':
+        return <DnsLookupSection dns={dns} />
+      case 'website-checker':
+        return <WebsiteCheckerSection checker={websiteChecker} />
+      case 'live-monitor':
+        return (
+          <LiveMonitorSection monitor={liveMonitor} connection={connection} />
+        )
+      case 'history':
+        return <HistoryAnalyticsSection history={history} />
+      case 'privacy':
+        return (
+          <PrivacyNetworkPanel
+            networkInfo={networkInfo}
+            isNetworkLoading={isNetworkLoading}
+            isOnline={isOnline}
+            privacy={privacy}
+          />
+        )
+      case 'device':
+        return (
+          <DeviceInformation
+            device={deviceInfo}
+            connection={connection}
+            privacy={privacy}
+          />
+        )
+      case 'reports':
+        return (
+          <DiagnosticReportsSection
+            networkInfo={networkInfo}
+            isOnline={isOnline}
+            networkError={error}
+            latency={latency}
+            speedTest={speedTest}
+            qualityAnalysis={qualityAnalysis}
+            connection={connection}
+            deviceInfo={deviceInfo}
+            onDownloadReport={handleDownloadReport}
+          />
+        )
+      case 'dashboard':
+      default:
+        return (
+          <OverviewDashboard
+            networkInfo={networkInfo}
+            isNetworkLoading={isNetworkLoading}
+            networkError={error}
+            isOnline={isOnline}
+            latency={latency}
+            connection={connection}
+            speedTest={speedTest}
+            qualityAnalysis={qualityAnalysis}
+            history={history}
+            liveMonitor={liveMonitor}
+            privacy={privacy}
+            deviceInfo={deviceInfo}
+            onRefreshAll={handleRefreshAll}
+            onNavigate={handleNavigate}
+          />
+        )
+    }
+  }
+
   return (
-    <div className="app-shell">
+    <div className="console-shell">
       <a href="#main-content" className="skip-link visually-hidden">
-        Skip to diagnostic dashboard
+        Skip to diagnostic workspace
       </a>
 
-      <Header
-        title="NetCheck"
-        subtitle="Network Information & Diagnostics"
-        theme={theme}
-        onToggleTheme={handleToggleTheme}
-      >
-        <DownloadReportButton onDownload={handleDownloadReport} />
-        <RefreshButton isLoading={isRefreshingAny} onClick={handleRefreshAll} />
-      </Header>
+      <AppSidebar
+        activeView={activeView}
+        onSelectView={handleNavigate}
+        isOnline={isOnline}
+        isMobileOpen={isMobileMenuOpen}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
+      />
 
-      <main id="main-content" className="dashboard-main" tabIndex={-1}>
-        <StatusIndicator
+      <div className="console-body">
+        <Header
+          pageTitle={currentNavItem.label}
+          pageDescription={currentNavItem.description}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
           isOnline={isOnline}
           isLoading={isNetworkLoading}
           hasError={Boolean(error)}
           lastChecked={lastChecked}
-          sectionNote={
-            networkInfo?.source ? `Provider: ${networkInfo.source}` : 'Live diagnostics'
-          }
-        />
+          onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+        >
+          <DownloadReportButton onDownload={handleDownloadReport} />
+          <RefreshButton isLoading={isRefreshingAny} onClick={handleRefreshAll} />
+        </Header>
 
-        {error && !isNetworkLoading ? (
-          <div className="error-banner" role="alert">
-            <div className="error-banner-content">
-              <span className="error-banner-icon">
-                <AlertIcon size={18} />
-              </span>
-              <div>
-                <p className="error-banner-title">Network lookup error</p>
-                <p className="error-banner-message">
-                  {error}
-                  {networkInfo ? ' Showing last retrieved values.' : ''}
-                </p>
-              </div>
-            </div>
+        <main id="main-content" className="workspace-main" tabIndex={-1}>
+          {renderActiveWorkspace()}
+        </main>
 
-            <button
-              type="button"
-              className="btn"
-              onClick={handleRefreshAll}
-              disabled={isRefreshingAny}
-            >
-              Retry lookup
-            </button>
-          </div>
-        ) : null}
-
-        <NetworkGrid
-          items={networkItems}
-          isLoading={isNetworkLoading}
-          note={
-            networkInfo?.source
-              ? `Resolved via ${networkInfo.source}`
-              : '6 core connection metrics'
-          }
-        />
-
-        <IpGeolocationMapSection
-          networkInfo={networkInfo}
-          isLoading={isNetworkLoading}
-          isOnline={isOnline}
-          error={error}
-          onRefresh={refreshNetwork}
-        />
-
-        <SpeedTestSection speedTest={speedTest} />
-
-        <QualityAnalyzerSection
-          analysis={qualityAnalysis}
-          isOnline={isOnline}
-          isSpeedTestRunning={speedTest.isRunning}
-          onRunSpeedTest={speedTest.startTest}
-        />
-
-        <HistoryAnalyticsSection history={history} />
-
-        <DnsLookupSection dns={dns} />
-
-        <WebsiteCheckerSection checker={websiteChecker} />
-
-        <LiveMonitorSection monitor={liveMonitor} />
-
-        <PrivacyNetworkPanel
-          networkInfo={networkInfo}
-          isNetworkLoading={isNetworkLoading}
-          isOnline={isOnline}
-          privacy={privacy}
-        />
-
-        <ConnectionDetails connection={connection} />
-
-        <DeviceInformation device={deviceInfo} />
-      </main>
-
-      <Footer />
+        <Footer />
+      </div>
     </div>
   )
 }

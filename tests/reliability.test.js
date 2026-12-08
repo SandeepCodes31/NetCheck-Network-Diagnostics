@@ -680,7 +680,13 @@ test('dnsService: queries DoH, falls back to Google DNS, and handles NXDOMAIN', 
     assert.equal(mxRes.statusText, 'NOERROR')
     assert.equal(mxRes.records.length, 1)
     assert.equal(mxRes.records[0].priority, 10)
+    assert.equal(typeof mxRes.responseTimeMs, 'number')
     assert.match(mxRes.provider, /Google Public DNS/)
+
+    await assert.rejects(
+      () => lookupDnsRecord('google.com', 'MX', { providerId: 'cloudflare' }),
+      /HTTP 502/,
+    )
 
     const nxRes = await lookupAllDnsRecords('missing-example-domain.test')
     assert.equal(nxRes.statusText, 'NXDOMAIN')
