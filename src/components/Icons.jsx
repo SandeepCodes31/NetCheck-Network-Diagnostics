@@ -253,3 +253,82 @@ export function EyeIcon({ size = 16 }) {
     </IconBase>
   )
 }
+
+export function MenuIcon({ size = 18 }) {
+  return (
+    <IconBase size={size}>
+      <line x1="4" x2="20" y1="6" y2="6" />
+      <line x1="4" x2="20" y1="12" y2="12" />
+      <line x1="4" x2="20" y1="18" y2="18" />
+    </IconBase>
+  )
+}
+
+export function CloseIcon({ size = 18 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </IconBase>
+  )
+}
+
+export function LayoutGridIcon({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <rect width="7" height="7" x="3" y="3" rx="1" />
+      <rect width="7" height="7" x="14" y="3" rx="1" />
+      <rect width="7" height="7" x="14" y="14" rx="1" />
+      <rect width="7" height="7" x="3" y="14" rx="1" />
+    </IconBase>
+  )
+}
+
+export function GaugeIcon({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="m12 14 4-4" />
+      <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+    </IconBase>
+  )
+}
+
+export function HistoryIcon({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M12 7v5l4 2" />
+    </IconBase>
+  )
+}
+
+export function FileTextIcon({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+      <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+      <path d="M10 9H8" />
+      <path d="M16 13H8" />
+      <path d="M16 17H8" />
+    </IconBase>
+  )
+}
+
+export function HelpCircleIcon({ size = 14 }) {
+  return (
+    <IconBase size={size}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+      <path d="M12 17h.01" />
+    </IconBase>
+  )
+}
+
+export function ChevronRightIcon({ size = 14 }) {
+  return (
+    <IconBase size={size}>
+      <path d="m9 18 6-6-6-6" />
+    </IconBase>
+  )
+}
